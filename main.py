@@ -76,16 +76,20 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
         )
         raw_referer = request.headers.get("referer") or request.headers.get("referrer")
         referer = raw_referer[:500] if raw_referer else None
-        await run_in_threadpool(
-            log_request,
-            request.method,
-            request.url.path,
-            response.status_code,
-            elapsed_ms,
-            ip=ip,
-            referer=referer,
-            origin=request.headers.get("origin"),
-        )
+        # Only queues the row (a background thread writes batches), so the
+        # response never waits on, or fails because of, the stats DB.
+        try:
+            log_request(
+                request.method,
+                request.url.path,
+                response.status_code,
+                elapsed_ms,
+                ip=ip,
+                referer=referer,
+                origin=request.headers.get("origin"),
+            )
+        except Exception:
+            pass
         return response
 
 

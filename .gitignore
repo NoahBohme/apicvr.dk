@@ -8,3 +8,4 @@ frontend/templates/swagger/.DS_Store
 
 # Runtime SQLite data
 *.db
+.venv/

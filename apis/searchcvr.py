@@ -9,13 +9,19 @@ Failures return a stable error dict:
     {"error": <machine-readable code>, "status": <int|None>, "message": <str|None>}
 Route handlers convert these to HTTPException; templates render an error box.
 """
+import copy
+import functools
 import json
 import os
 import re
+import threading
+import time
+from collections import OrderedDict
 from typing import Any, Iterable, Optional
 
 import requests
 from dotenv import load_dotenv
+from requests.adapters import HTTPAdapter
 
 
 load_dotenv()
@@ -32,6 +38,17 @@ _HEADERS = {
     "Authorization": f"Basic {_API_TOKEN}",
     "Content-Type": "application/json",
 }
+
+# One keep-alive session for all upstream calls: reusing connections roughly
+# halves the latency of each call. Pool sized for the 40-thread worker pool.
+_SESSION = requests.Session()
+_SESSION.mount("http://", HTTPAdapter(pool_connections=4, pool_maxsize=40))
+_SESSION.mount("https://", HTTPAdapter(pool_connections=4, pool_maxsize=40))
+
+# Single-company lookups are cached briefly: clients often repeat the same
+# CVR within seconds, and some poll the same unknown numbers every minute.
+_LOOKUP_TTL = 300  # seconds
+_LOOKUP_MAX = 1000
 
 # Only currently-active roles are surfaced (FUNKTION periode.gyldigTil is None).
 _DIRECTOR_FUNCTIONS = {"DIREKTØR", "ADM. DIR."}
@@ -66,7 +83,7 @@ def _post_search(
         "size": size,
     }
     try:
-        response = requests.post(
+        response = _SESSION.post(
             endpoint, headers=_HEADERS, data=json.dumps(payload), timeout=_TIMEOUT
         )
     except requests.RequestException as exc:
@@ -114,8 +131,35 @@ def _not_found() -> dict:
     return {"error": "NOT_FOUND", "status": 404, "message": None}
 
 
+def _ttl_cache(func):
+    """Cache results and NOT_FOUND for _LOOKUP_TTL; never upstream failures."""
+    entries = OrderedDict()
+    lock = threading.Lock()
+
+    @functools.wraps(func)
+    def wrapper(key):
+        now = time.monotonic()
+        with lock:
+            hit = entries.get(key)
+            if hit is not None and now - hit[0] < _LOOKUP_TTL:
+                entries.move_to_end(key)
+                return copy.deepcopy(hit[1])
+        result = func(key)
+        if not _is_error(result) or result.get("error") == "NOT_FOUND":
+            with lock:
+                entries[key] = (now, copy.deepcopy(result))
+                entries.move_to_end(key)
+                while len(entries) > _LOOKUP_MAX:
+                    entries.popitem(last=False)
+        return result
+
+    wrapper.cache_clear = entries.clear
+    return wrapper
+
+
 # --- Public search API -----------------------------------------------------
 
+@_ttl_cache
 def search_cvr_api(cvr_number: int) -> dict:
     """Look up a company by CVR number, including production units and relations."""
     result = _post_search({"term": {"Vrvirksomhed.cvrNummer": cvr_number}}, size=1)
@@ -143,6 +187,7 @@ def search_cvr_api(cvr_number: int) -> dict:
     return data
 
 
+@_ttl_cache
 def get_company_relations(cvr_number: int) -> dict:
     """Return only current direktion, fully-liable participants, and legal owners."""
     result = _post_search(

@@ -1,3 +1,6 @@
+import atexit
+import logging
+import queue
 import sqlite3
 import os
 import threading
@@ -20,9 +23,35 @@ _PUBLIC_STATS_TTL = 600  # seconds
 _public_stats_cache = {"at": 0.0, "data": None}
 _public_stats_lock = threading.Lock()
 
+# The private dashboard scans a month of request_log; cache it briefly so
+# reloads don't repeat that work.
+_DASHBOARD_TTL = 60  # seconds
+_dashboard_cache = {"at": 0.0, "data": None}
+_dashboard_lock = threading.Lock()
+
+# Requests are logged by a background thread in batches, so the request path
+# never waits on SQLite. If the writer falls behind, new rows are dropped
+# rather than letting the queue (and memory) grow without bound.
+_QUEUE_MAX = 20000
+_BATCH_MAX = 1000
+_BUSY_TIMEOUT_MS = 30000
+_log_queue = queue.Queue(maxsize=_QUEUE_MAX)
+_writer_lock = threading.Lock()
+_writer_thread = None
+_dropped = 0
+
+logger = logging.getLogger(__name__)
+
 
 def init_db():
     with _get_conn() as conn:
+        # WAL lets the dashboard's long reads run while the writer commits;
+        # in the default rollback journal one slow reader blocks every write.
+        # Switching is instant (no rewrite) and persists in the file.
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError as exc:
+            logger.warning("stats: could not enable WAL: %s", exc)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS request_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,9 +119,15 @@ def _domain_of(url):
     return host or None
 
 
+def _connect():
+    conn = sqlite3.connect(DB_PATH, timeout=_BUSY_TIMEOUT_MS / 1000)
+    conn.execute(f"PRAGMA busy_timeout={_BUSY_TIMEOUT_MS}")
+    return conn
+
+
 @contextmanager
 def _get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    conn = _connect()
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -102,26 +137,114 @@ def _get_conn():
 
 
 def log_request(method: str, path: str, status_code: int, response_time_ms: float, ip: str = None, referer: str = None, origin: str = None):
+    """Queue one request for the stats DB. Never blocks and never raises."""
+    global _dropped
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     # Browsers with a strict referrer policy omit Referer on cross-origin
     # fetches but still send Origin, so fall back to it for the domain.
     domain = _domain_of(referer) or _domain_of(origin)
-    with _get_conn() as conn:
-        conn.execute(
-            "INSERT INTO request_log (timestamp, method, path, status_code, response_time_ms, ip, referer, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (ts, method, path, status_code, round(response_time_ms, 2), ip, referer or None, domain),
-        )
+    row = (ts, method, path, status_code, round(response_time_ms, 2), ip, referer or None, domain)
+    _ensure_writer()
+    try:
+        _log_queue.put_nowait(row)
+    except queue.Full:
+        _dropped += 1
+
+
+def _ensure_writer():
+    global _writer_thread
+    if _writer_thread is not None and _writer_thread.is_alive():
+        return
+    with _writer_lock:
+        if _writer_thread is None or not _writer_thread.is_alive():
+            _writer_thread = threading.Thread(target=_writer_loop, name="stats-writer", daemon=True)
+            _writer_thread.start()
+
+
+def _drain(block: bool) -> list:
+    rows = []
+    try:
+        rows.append(_log_queue.get(timeout=1.0) if block else _log_queue.get_nowait())
+        while len(rows) < _BATCH_MAX:
+            rows.append(_log_queue.get_nowait())
+    except queue.Empty:
+        pass
+    return rows
+
+
+def _write_batch(conn, rows: list):
+    domains = {}
+    for row in rows:
+        ts, domain = row[0], row[7]
         if domain:
-            conn.execute(
-                """
-                INSERT INTO caller_domains (domain, count, first_seen, last_seen) VALUES (?, 1, ?, ?)
-                ON CONFLICT(domain) DO UPDATE SET count = count + 1, last_seen = excluded.last_seen
-                """,
-                (domain, ts, ts),
-            )
+            count, first, _ = domains.get(domain, (0, ts, ts))
+            domains[domain] = (count + 1, first, ts)
+    with conn:
+        conn.executemany(
+            "INSERT INTO request_log (timestamp, method, path, status_code, response_time_ms, ip, referer, domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.executemany(
+            """
+            INSERT INTO caller_domains (domain, count, first_seen, last_seen) VALUES (?, ?, ?, ?)
+            ON CONFLICT(domain) DO UPDATE SET count = count + excluded.count, last_seen = excluded.last_seen
+            """,
+            [(d, c, first, last) for d, (c, first, last) in domains.items()],
+        )
+
+
+def _writer_loop():
+    conn = None
+    reported = 0
+    while True:
+        rows = _drain(block=True)
+        if _dropped != reported:
+            logger.warning("stats: queue full, %d rows dropped so far", _dropped)
+            reported = _dropped
+        if not rows:
+            continue
+        try:
+            if conn is None:
+                conn = _connect()
+                # Losing the last few rows on power loss is fine for stats.
+                conn.execute("PRAGMA synchronous=NORMAL")
+            _write_batch(conn, rows)
+        except Exception:
+            logger.exception("stats: dropped %d rows", len(rows))
+            if conn is not None:
+                conn.close()
+            conn = None
+            time.sleep(1)
+
+
+def flush():
+    """Write everything queued so far (used at shutdown and in tests)."""
+    rows = _drain(block=False)
+    if not rows:
+        return
+    conn = _connect()
+    try:
+        while rows:
+            _write_batch(conn, rows)
+            rows = _drain(block=False)
+    finally:
+        conn.close()
+
+
+atexit.register(lambda: flush() if not _log_queue.empty() else None)
 
 
 def get_stats() -> dict:
+    cache = _dashboard_cache
+    with _dashboard_lock:
+        if cache["data"] is not None and time.monotonic() - cache["at"] < _DASHBOARD_TTL:
+            return cache["data"]
+        cache["data"] = _query_stats()
+        cache["at"] = time.monotonic()
+        return cache["data"]
+
+
+def _query_stats() -> dict:
     now = datetime.now(timezone.utc)
     today = now.strftime("%Y-%m-%d")
     week_start = (now - timedelta(days=now.weekday())).strftime("%Y-%m-%d")
@@ -360,14 +483,22 @@ def get_public_stats():
         with _get_conn() as conn:
             # Separate queries: SQLite only applies its min/max index shortcut
             # when the aggregate stands alone.
-            total = conn.execute("SELECT MAX(id) FROM request_log").fetchone()[0]
+            total = conn.execute("SELECT MAX(id) FROM request_log").fetchone()[0] or 0
             first_ts = conn.execute("SELECT MIN(timestamp) FROM request_log").fetchone()[0]
-            last_30d = conn.execute(
-                "SELECT COUNT(*) FROM request_log WHERE timestamp >= ?", (month_ago,)
-            ).fetchone()[0]
-            today_count = conn.execute(
-                "SELECT COUNT(*) FROM request_log WHERE timestamp >= ?", (today,)
-            ).fetchone()[0]
+
+            # Rows are appended in time order with consecutive ids, so "rows
+            # since X" is MAX(id) minus the first id at or after X: one index
+            # seek. COUNT(*) over a month of idx_timestamp read ~5M entries
+            # and took 10+ s on a cold cache, blocking stats writes meanwhile.
+            def count_since(ts):
+                row = conn.execute(
+                    "SELECT id FROM request_log WHERE timestamp >= ? ORDER BY timestamp LIMIT 1",
+                    (ts,),
+                ).fetchone()
+                return total - row[0] + 1 if row else 0
+
+            last_30d = count_since(month_ago)
+            today_count = count_since(today)
         cache["data"] = {
             "total": total or 0,
             "since": first_ts[:10] if first_ts else None,
