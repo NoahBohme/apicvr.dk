@@ -6,8 +6,12 @@ A daily full copy of the register is kept in its own small SQLite file, next to
 so every successful sync replaces the whole table: whatever ERST has removed is
 removed here too.
 
+A second table links each person to the companies CVR relates them to
+(director, board, legal owner, fully liable participant), matched on
+enhedsNummer, never on name.
+
 Rules that protect the people in the register:
-  * only name, quarantine type and expiry dates are fetched and stored
+  * only name, quarantine type, expiry dates and company roles are stored
   * expired records are filtered on every read, not just at the next sync
   * data older than MAX_AGE (48 h) is never served
   * names are never written to a log
@@ -37,6 +41,15 @@ logger = logging.getLogger(__name__)
 _BASE = "http://distribution.virk.dk"
 _SEARCH_URL = f"{_BASE}/oak/_search"
 _SCROLL_URL = f"{_BASE}/_search/scroll"
+_PARTICIPANT_URL = f"{_BASE}/cvr-permanent/deltager/_search"
+_PARTICIPANT_SOURCE = ["Vrdeltagerperson.enhedsNummer"] + [
+    f"Vrdeltagerperson.virksomhedSummariskRelation.{field}" for field in (
+        "virksomhed.cvrNummer", "virksomhed.navne", "virksomhed.virksomhedsform",
+        "virksomhed.virksomhedsstatus", "organisationer.hovedtype",
+        "organisationer.organisationsNavn", "organisationer.medlemsData",
+    )
+]
+_PARTICIPANT_BATCH = 100
 _SOURCE = [
     "enhedsNummer",
     "entitetsId",
@@ -109,6 +122,11 @@ def _db():
             "CREATE TABLE IF NOT EXISTS karantaene ("
             " key TEXT PRIMARY KEY, enhedsnummer INTEGER, navn TEXT NOT NULL,"
             " almindelig TEXT, skaerpet TEXT, opdateret TEXT)"
+        )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS relation ("
+            " key TEXT NOT NULL, cvr INTEGER NOT NULL, firma TEXT, form TEXT, status TEXT,"
+            " rolle TEXT NOT NULL, fra TEXT, til TEXT)"
         )
         conn.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
         with conn:
@@ -217,6 +235,115 @@ def fetch_all(session=None) -> list:
     return list(rows.values())
 
 
+# --- Company roles -----------------------------------------------------------
+
+def _latest(entries: list) -> dict:
+    """The open-ended entry of a CVR history list, else the most recent one."""
+    entries = [e for e in entries or [] if isinstance(e, dict)]
+    if not entries:
+        return {}
+    def order(entry):
+        period = entry.get("periode") or {}
+        return (period.get("gyldigTil") is None, period.get("gyldigFra") or "")
+    return max(entries, key=order)
+
+
+def _role_periods(organisation: dict):
+    """(role label, [periods]) for one organisation a person takes part in."""
+    kind = organisation.get("hovedtype")
+    names = {str(n.get("navn", "")).casefold() for n in organisation.get("organisationsNavn") or []}
+    attribute = "FUNKTION"
+    if kind == "LEDELSESORGAN" and "direktion" in names:
+        role = "Direktør"
+    elif kind == "LEDELSESORGAN" and "bestyrelse" in names:
+        role = "Bestyrelsesmedlem"
+    elif kind == "FULDT_ANSVARLIG_DELTAGERE":
+        role = "Fuldt ansvarlig deltager"
+    elif kind == "REGISTER" and "ejerregister" in names:
+        role, attribute = "Legal ejer", "EJERANDEL_PROCENT"
+    else:
+        return None, []
+    periods = []
+    for member in organisation.get("medlemsData") or []:
+        for item in member.get("attributter") or []:
+            if item.get("type") != attribute:
+                continue
+            for value in item.get("vaerdier") or []:
+                if attribute == "EJERANDEL_PROCENT" and not float(value.get("vaerdi") or 0) > 0:
+                    continue
+                periods.append(value.get("periode") or {})
+    return role, periods
+
+
+def _relation_rows(person: dict) -> list:
+    key = str(person["enhedsNummer"])
+    roles = {}
+    for relation in person.get("virksomhedSummariskRelation") or []:
+        company = relation.get("virksomhed") or {}
+        cvr = company.get("cvrNummer")
+        name = _latest(company.get("navne")).get("navn")
+        if not cvr or not name:
+            continue
+        form = _latest(company.get("virksomhedsform")).get("kortBeskrivelse")
+        status = _latest(company.get("virksomhedsstatus")).get("status")
+        for organisation in relation.get("organisationer") or []:
+            role, periods = _role_periods(organisation)
+            if not periods:
+                continue
+            entry = roles.setdefault((cvr, role), [name, form, status, [], []])
+            entry[3] += [p.get("gyldigFra") for p in periods if p.get("gyldigFra")]
+            entry[4] += [p.get("gyldigTil") for p in periods]
+    return [
+        # One row per company and role; an open period means it is still held.
+        (key, cvr, name, form, status, role,
+         min(starts, default=None), None if None in ends else max(ends))
+        for (cvr, role), (name, form, status, starts, ends) in roles.items()
+    ]
+
+
+def fetch_relations(numbers: list, session=None) -> list:
+    """Company roles for the given enhedsNumre. Raises SyncError if incomplete."""
+    session = session or requests.Session()
+    rows = []
+    try:
+        for start in range(0, len(numbers), _PARTICIPANT_BATCH):
+            batch = numbers[start:start + _PARTICIPANT_BATCH]
+            data = _call(session, "POST", _PARTICIPANT_URL, {
+                "size": len(batch), "_source": _PARTICIPANT_SOURCE,
+                "query": {"terms": {"Vrdeltagerperson.enhedsNummer": batch}},
+            })
+            if data.get("timed_out") or data.get("_shards", {}).get("failed"):
+                raise SyncError("partial response")
+            for hit in data["hits"]["hits"]:
+                rows += _relation_rows(hit["_source"]["Vrdeltagerperson"])
+            time.sleep(_PAGE_PAUSE)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise SyncError(f"unexpected participant shape: {type(exc).__name__}")
+    return rows
+
+
+def sync_relations(session=None) -> int:
+    """Replace the person-company links for everyone currently in the register."""
+    started = _now()
+    with _db() as conn:
+        numbers = [n for (n,) in conn.execute(
+            "SELECT enhedsnummer FROM karantaene WHERE enhedsnummer IS NOT NULL ORDER BY 1")]
+    try:
+        rows = fetch_relations(numbers, session)
+        if numbers and not rows and len(numbers) > 100:
+            raise SyncError("no company roles for anyone")
+    except SyncError as exc:
+        with _db() as conn:
+            _set_meta(conn, last_error=str(exc))
+        raise
+    with _db() as conn:
+        conn.execute("DELETE FROM relation")
+        conn.executemany("INSERT INTO relation VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        _delete_orphans(conn)
+        _set_meta(conn, relations_success=started.isoformat())
+    return len(rows)
+
+
 # --- Sync --------------------------------------------------------------------
 
 def _delete_expired(conn):
@@ -227,12 +354,17 @@ def _delete_expired(conn):
     )
 
 
+def _delete_orphans(conn):
+    conn.execute("DELETE FROM relation WHERE key NOT IN (SELECT key FROM karantaene)")
+
+
 def sync(session=None) -> int:
     """Replace the local copy with the current register. Returns the row count."""
     started = _now()
     with _db() as conn:
         _set_meta(conn, last_attempt=started.isoformat())
         _delete_expired(conn)
+        _delete_orphans(conn)
         previous = conn.execute("SELECT COUNT(*) FROM karantaene").fetchone()[0]
     try:
         hidden = _suppressed()
@@ -249,6 +381,7 @@ def sync(session=None) -> int:
         conn.execute("DELETE FROM karantaene")
         conn.executemany("INSERT INTO karantaene VALUES (?, ?, ?, ?, ?, ?)", rows)
         _delete_expired(conn)
+        _delete_orphans(conn)
         count = conn.execute("SELECT COUNT(*) FROM karantaene").fetchone()[0]
         _set_meta(conn, last_success=started.isoformat(), last_error=None)
     return count
@@ -259,7 +392,10 @@ def sync_if_due() -> bool:
     with _db() as conn:
         meta = _get_meta(conn)
         _delete_expired(conn)
-    success = _parse_time(meta.get("last_success"))
+        _delete_orphans(conn)
+    # The copy is as old as its oldest half.
+    stamps = [_parse_time(meta.get(k)) for k in ("last_success", "relations_success")]
+    success = min(stamps) if all(stamps) else None
     attempt = _parse_time(meta.get("last_attempt"))
     now = _now()
     if success and now - success < _SYNC_EVERY:
@@ -272,6 +408,7 @@ def sync_if_due() -> bool:
         except BlockingIOError:
             return False  # another process is already syncing
         sync()
+        sync_relations()
     return True
 
 
@@ -301,17 +438,18 @@ def start_scheduler():
 
 # --- Reading -----------------------------------------------------------------
 
-_cache = {"stamp": None, "rows": [], "synced": None}
+_EMPTY = {"rows": [], "synced": None, "people": {}, "by_cvr": {}, "by_key": {}, "linked": None}
+_cache = dict(_EMPTY, stamp=None)
 _cache_lock = threading.Lock()
 
 
-def _load():
-    """Rows and sync time, re-read only when the DB file has changed."""
+def _load() -> dict:
+    """The database in memory, re-read only when the file has changed."""
     path = db_path()
     try:
         stat = os.stat(path)
     except FileNotFoundError:
-        return [], None
+        return _EMPTY
     stamp = (path, stat.st_mtime_ns, stat.st_size, stat.st_ino)
     with _cache_lock:
         if _cache["stamp"] != stamp:
@@ -319,10 +457,22 @@ def _load():
                 rows = conn.execute(
                     "SELECT key, enhedsnummer, navn, almindelig, skaerpet FROM karantaene"
                 ).fetchall()
-                synced = _parse_time(_get_meta(conn).get("last_success"))
+                relations = conn.execute(
+                    "SELECT key, cvr, firma, form, status, rolle, fra, til FROM relation"
+                ).fetchall()
+                meta = _get_meta(conn)
             rows.sort(key=lambda r: (r[2].casefold(), r[0]))
-            _cache.update(stamp=stamp, rows=rows, synced=synced)
-        return _cache["rows"], _cache["synced"]
+            by_cvr, by_key = {}, {}
+            for relation in relations:
+                by_cvr.setdefault(relation[1], []).append(relation)
+                by_key.setdefault(relation[0], []).append(relation)
+            _cache.update(
+                stamp=stamp, rows=rows, people={r[0]: r for r in rows},
+                by_cvr=by_cvr, by_key=by_key,
+                synced=_parse_time(meta.get("last_success")),
+                linked=_parse_time(meta.get("relations_success")),
+            )
+        return dict(_cache)
 
 
 def _record(row, day: str):
@@ -342,21 +492,98 @@ def _record(row, day: str):
     }
 
 
+def _fresh(stamp) -> bool:
+    return stamp is not None and _now() - stamp <= MAX_AGE
+
+
+def _active(data: dict, keys) -> dict:
+    """Records for those keys that are still active and not hidden."""
+    day, hidden = today().isoformat(), _suppressed()
+    records = {}
+    for key in keys:
+        if key in data["people"] and key not in hidden:
+            record = _record(data["people"][key], day)
+            if record:
+                records[key] = record
+    return records
+
+
 def snapshot():
     """(active records sorted by name, time of last sync). Raises Unavailable."""
-    rows, synced = _load()
-    if synced is None or _now() - synced > MAX_AGE:
+    data = _load()
+    if not _fresh(data["synced"]):
         raise Unavailable()
-    day = today().isoformat()
-    hidden = _suppressed()
-    records = [r for r in (_record(row, day) for row in rows if row[0] not in hidden) if r]
-    return records, synced
+    return list(_active(data, [r[0] for r in data["rows"]]).values()), data["synced"]
 
 
 def get(key: str):
     """(record or None, time of last sync). Raises Unavailable."""
-    records, synced = snapshot()
-    return next((r for r in records if r["id"] == key), None), synced
+    data = _load()
+    if not _fresh(data["synced"]):
+        raise Unavailable()
+    return _active(data, [key]).get(key), data["synced"]
+
+
+def _linked_data() -> dict:
+    data = _load()
+    if not (_fresh(data["synced"]) and _fresh(data["linked"])):
+        raise Unavailable()
+    return data
+
+
+def _role(relation) -> dict:
+    return {"rolle": relation[5], "fra": relation[6], "til": relation[7], "aktuel": relation[7] is None}
+
+
+def _role_order(role: dict):
+    return (not role["aktuel"], role["rolle"])
+
+
+def company_matches(cvr: int) -> list:
+    """People with an active quarantine who have, or had, a role in the company."""
+    data = _linked_data()
+    relations = data["by_cvr"].get(cvr, [])
+    records = _active(data, {r[0] for r in relations})
+    matches = []
+    for key, record in records.items():
+        roles = sorted((_role(r) for r in relations if r[0] == key), key=_role_order)
+        matches.append({**record, "roller": roles, "aktuel": any(r["aktuel"] for r in roles)})
+    return sorted(matches, key=lambda m: (not m["aktuel"], m["navn"].casefold()))
+
+
+def company_info(cvr: int):
+    """Name, form and status of a linked company, or None."""
+    relations = _linked_data()["by_cvr"].get(cvr)
+    if not relations:
+        return None
+    _, _, name, form, status = relations[0][:5]
+    return {"cvr": cvr, "navn": name, "form": form, "status": status}
+
+
+def person_companies(key: str) -> list:
+    """Companies a person has or had a role in, current ones first."""
+    try:
+        relations = _linked_data()["by_key"].get(key, [])
+    except Unavailable:
+        return []
+    companies = {}
+    for relation in relations:
+        company = companies.setdefault(relation[1], {
+            "cvr": relation[1], "navn": relation[2], "form": relation[3],
+            "status": relation[4], "roller": [],
+        })
+        company["roller"].append(_role(relation))
+    for company in companies.values():
+        company["roller"].sort(key=_role_order)
+        company["aktuel"] = any(r["aktuel"] for r in company["roller"])
+    return sorted(companies.values(), key=lambda c: (not c["aktuel"], c["navn"].casefold()))
+
+
+def linked_companies() -> list:
+    """CVR numbers with at least one active, visible match."""
+    data = _linked_data()
+    keys = set(_active(data, data["by_key"]))
+    return sorted(cvr for cvr, rows in data["by_cvr"].items() if any(r[0] in keys for r in rows))
 
 
 def search(records: list, query: str) -> list:
@@ -403,3 +630,4 @@ def local_iso(value: dt.datetime) -> str:
 
 if __name__ == "__main__":
     print(f"{sync()} active records stored in {db_path()}")
+    print(f"{sync_relations()} company roles stored")

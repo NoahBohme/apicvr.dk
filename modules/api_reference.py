@@ -163,6 +163,25 @@ ENDPOINTS = [
         },
     },
     {
+        "path": "/api/v1/{cvrNumber}/konkurskarantaene",
+        "anchor": "virksomhed-konkurskarantaene",
+        "example": "/api/v1/41013583/konkurskarantaene",
+        "da": {
+            "name": "Konkurskarantæne i en virksomheds ledelse og ejerkreds",
+            "text": (
+                "Personer med en aktiv karantæne, der er eller har været direktør, bestyrelsesmedlem, "
+                "legal ejer eller fuldt ansvarlig deltager i virksomheden. Matches på enhedsnummer."
+            ),
+        },
+        "en": {
+            "name": "Quarantined directors and owners of a company",
+            "text": (
+                "People with an active quarantine who are or have been director, board member, legal "
+                "owner or fully liable participant in the company. Matched on enhedsnummer."
+            ),
+        },
+    },
+    {
         "path": "/api/v1/konkurskarantaene",
         "anchor": "konkurskarantaene",
         "example": "/api/v1/konkurskarantaene?limit=5",
@@ -249,6 +268,7 @@ COMPANY_FIELDS = [
     ("companytypeshort", "Kort virksomhedsform, fx A/S eller ApS.", "Short company type, e.g. A/S or ApS."),
     ("status", "Fx <code>NORMAL</code>, <code>OPHØRT</code> eller <code>UNDERKONKURS</code>.", "E.g. <code>NORMAL</code>, <code>OPHØRT</code> or <code>UNDERKONKURS</code>."),
     ("bankrupt", "<code>true</code> hvis virksomheden er under konkurs.", "<code>true</code> if the company is bankrupt."),
+    ("konkurskarantaene", "Personer i nuværende eller tidligere ledelse og ejerkreds med aktiv konkurskarantæne. <code>[]</code> = ingen fundet, <code>null</code> = ikke tjekket.", "Current or former directors and owners with an active bankruptcy quarantine. <code>[]</code> = none found, <code>null</code> = not checked."),
     ("p_units", "Liste over produktionsenheder (P-enheder) med adresse, branche og ansatte.", "List of production units (P-units) with address, industry and headcount."),
     ("direktion", "Nuværende direktører.", "Current directors."),
     ("fuldt_ansvarlige", "Deltagere med personlig, ubegrænset hæftelse.", "Participants with unlimited personal liability."),

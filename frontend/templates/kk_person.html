@@ -12,6 +12,22 @@
                 <div><dt>Almindelig konkurskarantæne</dt><dd>Udløber {{ record.almindelig_udloeber|dkdato }}</dd></div>
                 {% endif %}
             </dl>
+            {% if companies %}
+            <h2>Roller i virksomheder</h2>
+            <p>Registreret i CVR for samme person (samme enhedsnummer). En rolle her betyder ikke, at karantænen skyldes den virksomhed.</p>
+            <div style="overflow-x:auto"><table>
+                <thead><tr><th>Virksomhed</th><th>CVR</th><th>Rolle og periode</th></tr></thead>
+                <tbody>
+                {% for c in companies %}
+                    <tr>
+                        <td><a href="{{ kk.company }}{{ c.cvr }}">{{ c.navn }}</a>{% if c.form %} <span class="kk-meta">{{ c.form }}</span>{% endif %}</td>
+                        <td>{{ c.cvr }}</td>
+                        <td>{% for r in c.roller %}{% include "_kk_role.html" %}{% endfor %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% endif %}
             <p>Oplysningen gælder den person, Erhvervsstyrelsen har registreret. Flere personer kan have samme navn, så navnet alene identificerer ikke nogen.</p>
             <p><a href="{{ kk.page }}">Læs, hvad en konkurskarantæne indebærer</a></p>
             {% include "_kk_source.html" %}

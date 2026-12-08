@@ -11,7 +11,7 @@
                 <thead><tr><th>Navn</th><th>Type</th><th>Udløber</th></tr></thead>
                 <tbody>
                 {% for r in records %}
-                    <tr><td><a href="{{ kk.person }}{{ r.id }}" rel="nofollow">{{ r.navn }}</a></td><td>{{ "Skærpet" if r.type == "skaerpet" else "Almindelig" }}</td><td>{{ r.udloeber|dkdato }}</td></tr>
+                    <tr><td><a href="{{ kk.person }}{{ r.id }}">{{ r.navn }}</a></td><td>{{ "Skærpet" if r.type == "skaerpet" else "Almindelig" }}</td><td>{{ r.udloeber|dkdato }}</td></tr>
                 {% endfor %}
                 </tbody>
             </table></div>

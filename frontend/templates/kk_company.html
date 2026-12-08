@@ -1,0 +1,24 @@
+{% extends "_kk_base.html" %}
+
+{% block jsonld %}
+    <script type="application/ld+json">
+    {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+      {"@type": "ListItem", "position": 1, "name": "Forside", "item": "{{ site_url }}/"},
+      {"@type": "ListItem", "position": 2, "name": "Konkurskarantæne", "item": "{{ site_url }}{{ kk.page }}"},
+      {"@type": "ListItem", "position": 3, "name": {{ company.navn|tojson }}, "item": "{{ site_url }}{{ path }}"}]}
+    </script>
+{% endblock %}
+
+{% block lead %}<p class="lead">CVR {{ company.cvr }}{% if company.form %}, {{ company.form }}{% endif %}. Personer med en aktiv konkurskarantæne, som har eller har haft en rolle i virksomheden.</p>{% endblock %}
+
+{% block article %}
+            <p class="note">Karantænen gælder personen, ikke virksomheden. At en person har haft en rolle her, betyder ikke, at karantænen skyldes denne virksomhed.</p>
+            {% for m in matches %}
+            <h2><a href="{{ kk.person }}{{ m.id }}">{{ m.navn }}</a></h2>
+            <p>{{ "Skærpet" if m.type == "skaerpet" else "Almindelig" }} konkurskarantæne, udløber {{ m.udloeber|dkdato }}.</p>
+            <ul>{% for r in m.roller %}<li>{% include "_kk_role.html" %}</li>{% endfor %}</ul>
+            {% endfor %}
+            <p><a href="/da/virksomhed/{{ company.cvr }}">Se virksomhedens CVR-oplysninger</a></p>
+            <p><a href="{{ kk.page }}">Læs, hvad en konkurskarantæne indebærer</a></p>
+            {% include "_kk_source.html" %}
+{% endblock %}

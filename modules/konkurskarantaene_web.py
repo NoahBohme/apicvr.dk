@@ -15,6 +15,9 @@ LIST_PATH = f"{PAGE_PATH}/register"
 PERSON_PATH = f"{PAGE_PATH}/person/"
 API_PAGE_PATH = f"{PAGE_PATH}/api"
 OBJECTION_PATH = f"{PAGE_PATH}/indsigelse"
+COMPANY_PATH = f"{PAGE_PATH}/virksomhed/"
+SITEMAP_PREFIX = "/sitemap-konkurskarantaene-virksomheder-"
+_SITEMAP_SIZE = 45000  # the protocol allows 50.000 URLs per file
 
 PER_PAGE = 100
 _NOINDEX = "noindex, nofollow"
@@ -36,6 +39,43 @@ def sitemap_paths() -> list:
         paths.append(LIST_PATH)
         paths += [PERSON_PATH + r["id"] for r in records]
     return paths
+
+
+def company_sitemaps() -> list:
+    """Paths of the company sitemaps; none unless indexing is on and data fresh."""
+    if not register.indexing_enabled():
+        return []
+    try:
+        count = len(register.linked_companies())
+    except register.Unavailable:
+        return []
+    return [f"{SITEMAP_PREFIX}{n}.xml" for n in range(1, -(-count // _SITEMAP_SIZE) + 1)]
+
+
+def company_sitemap(number: int):
+    """Company page paths for sitemap file `number` (1-based), or None."""
+    if not 1 <= number <= len(company_sitemaps()):
+        return None
+    cvrs = register.linked_companies()[(number - 1) * _SITEMAP_SIZE:number * _SITEMAP_SIZE]
+    return [f"{COMPANY_PATH}{cvr}" for cvr in cvrs]
+
+
+def company_tag(cvr) -> Optional[list]:
+    """
+    The ``konkurskarantaene`` field on company responses.
+
+    A list of matches (empty: none found), or None when it could not be checked.
+    Never lets a register problem break a company lookup.
+    """
+    try:
+        matches = register.company_matches(int(cvr))
+    except Exception:
+        return None
+    return [{
+        "enhedsnummer": m["enhedsnummer"], "navn": m["navn"], "type": m["type"],
+        "udloeber": m["udloeber"], "aktuel_rolle": m["aktuel"], "roller": m["roller"],
+        "url": f"{os.getenv('SITE_URL', 'https://apicvr.dk').rstrip('/')}{PERSON_PATH}{m['id']}",
+    } for m in matches]
 
 
 def _private_headers(robots: str) -> dict:
@@ -65,7 +105,7 @@ def page_router(templates, site_context) -> APIRouter:
             path=path,
             robots=robots,
             kk={"page": PAGE_PATH, "overview": OVERVIEW_PATH, "list": LIST_PATH,
-                "person": PERSON_PATH, "api": API_PAGE_PATH, "objection": OBJECTION_PATH},
+                "person": PERSON_PATH, "company": COMPANY_PATH, "api": API_PAGE_PATH, "objection": OBJECTION_PATH},
             contact=contact_email(),
             source_name=register.SOURCE_NAME,
             **extra,
@@ -163,15 +203,53 @@ def page_router(templates, site_context) -> APIRouter:
                 robots=_NOINDEX, status=410, headers=_private_headers(_NOINDEX),
             )
         robots = _INDEX if register.indexing_enabled() else _NOINDEX
+        companies = register.person_companies(key)
+        related = f" Roller i {companies[0]['navn']}" if companies else ""
+        if len(companies) > 1:
+            related += f" og {len(companies) - 1} andre virksomheder"
         return render(
             request, "kk_person.html", path,
-            title=f"{record['navn']} – konkurskarantæne | APICVR.dk",
+            title=f"{record['navn']} – konkurskarantæne til {_date(record['udloeber'])} | APICVR.dk",
             description=(
                 f"Registreret konkurskarantæne for {record['navn']} med udløb "
-                f"{_date(record['udloeber'])}. Kilde: {register.SOURCE_NAME}."
+                f"{_date(record['udloeber'])}.{related + '.' if related else ''} "
+                "Kilde: Erhvervsstyrelsen."
             ),
             h1=record["navn"], robots=robots, headers=_private_headers(robots),
-            record=record, updated=register.local_time(synced),
+            record=record, companies=companies, updated=register.local_time(synced),
+        )
+
+    @router.get(COMPANY_PATH + "{cvr}", include_in_schema=False)
+    def company(request: Request, cvr: str):
+        path = COMPANY_PATH + cvr
+        number = int(cvr) if cvr.isdigit() and len(cvr) <= 10 else None
+        try:
+            matches = register.company_matches(number)
+            info = register.company_info(number)
+            _, synced = register.snapshot()
+        except register.Unavailable:
+            return unavailable(request, path)
+        if not matches:
+            return render(
+                request, "kk_message.html", path,
+                title="Ingen aktiv konkurskarantæne | APICVR.dk",
+                description="Der er ingen aktive konkurskarantæner knyttet til denne adresse.",
+                h1="Der er ingen aktive konkurskarantæner her",
+                message="Vi har ikke fundet personer med en aktiv konkurskarantæne blandt "
+                        "virksomhedens nuværende eller tidligere ledelse og ejere.",
+                robots=_NOINDEX, status=410, headers=_private_headers(_NOINDEX),
+            )
+        robots = _INDEX if register.indexing_enabled() else _NOINDEX
+        return render(
+            request, "kk_company.html", path,
+            title=f"{info['navn']} (CVR {number}) – konkurskarantæne i ledelse og ejerkreds | APICVR.dk",
+            description=(
+                f"{info['navn']}, CVR {number}: {len(matches)} "
+                f"{'person' if len(matches) == 1 else 'personer'} med aktiv konkurskarantæne har eller "
+                "har haft en rolle som direktør, bestyrelsesmedlem eller ejer."
+            ),
+            h1=info["navn"], robots=robots, headers=_private_headers(robots),
+            company=info, matches=matches, updated=register.local_time(synced),
         )
 
     @router.get(API_PAGE_PATH, include_in_schema=False)
@@ -310,3 +388,49 @@ def api_lookup(response: Response, enhedsnummer: int):
         _fail(410, "GONE", "No active quarantine for this enhedsnummer.")
     _mark_private(response)
     return {**record, "kilde": register.SOURCE_NAME, "opdateret": register.local_iso(synced)}
+
+
+class Rolle(BaseModel):
+    rolle: str
+    fra: Optional[str] = None
+    til: Optional[str] = None
+    aktuel: bool
+
+
+class Match(BaseModel):
+    enhedsnummer: Optional[int] = None
+    navn: str
+    type: str
+    udloeber: str
+    aktuel_rolle: bool = Field(..., description="Har personen stadig en rolle i virksomheden?")
+    roller: List[Rolle]
+    url: str
+
+
+class VirksomhedKarantaene(BaseModel):
+    vat: int
+    kilde: str
+    opdateret: str
+    personer: List[Match] = Field(..., description="Tom liste: ingen fundet.")
+
+
+company_router = APIRouter(tags=["Konkurskarantæne"])
+
+
+@company_router.get("/api/v1/{cvrNumber}/konkurskarantaene",
+                    summary="Quarantined directors and owners of a company",
+                    response_model=VirksomhedKarantaene, responses=_UNAVAILABLE)
+def api_company_matches(response: Response, cvrNumber: int):
+    """
+    People with an **active** quarantine who are, or have been, director, board
+    member, legal owner or fully liable participant in the company. Matched on
+    CVR *enhedsnummer*. Expired quarantines are not included.
+    """
+    _, synced = _snapshot_or_503()
+    personer = company_tag(cvrNumber)
+    if personer is None:
+        _fail(503, "REGISTER_UNAVAILABLE", "Company roles have not been synced recently.",
+              **{"Retry-After": "3600"})
+    _mark_private(response)
+    return {"vat": cvrNumber, "kilde": register.SOURCE_NAME,
+            "opdateret": register.local_iso(synced), "personer": personer}

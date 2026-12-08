@@ -118,6 +118,11 @@ class Company(_Loose):
     direktion: List[Direktor] = []
     fuldt_ansvarlige: List[FuldtAnsvarlig] = []
     ejere: List[Ejer] = []
+    konkurskarantaene: Optional[List[Any]] = Field(
+        None,
+        description="Directors/owners, current or former, with an active bankruptcy quarantine. "
+                    "[] = none found, null = not checked.",
+    )
 
 
 class CompanyRelations(_Loose):
@@ -126,6 +131,11 @@ class CompanyRelations(_Loose):
     direktion: List[Direktor]
     fuldt_ansvarlige: List[FuldtAnsvarlig]
     ejere: List[Ejer]
+    konkurskarantaene: Optional[List[Any]] = Field(
+        None,
+        description="Directors/owners, current or former, with an active bankruptcy quarantine. "
+                    "[] = none found, null = not checked.",
+    )
 
 
 class CompanyFuzzy(_Loose):
@@ -134,6 +144,11 @@ class CompanyFuzzy(_Loose):
     cvr_number: Optional[int] = None
     industrycode: Union[int, str, None] = None
     industrytext: Union[str, None] = None
+    konkurskarantaene: Optional[List[Any]] = Field(
+        None,
+        description="Directors/owners, current or former, with an active bankruptcy quarantine. "
+                    "[] = none found, null = not checked.",
+    )
 
 
 # --- Response docs helpers -------------------------------------------------
