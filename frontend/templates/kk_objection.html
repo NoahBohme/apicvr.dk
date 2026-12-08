@@ -1,0 +1,21 @@
+{% extends "_kk_base.html" %}
+
+{% block article %}
+            <h2>Skriv til os</h2>
+            <p>Send en mail til <a href="mailto:{{ contact }}?subject=Konkurskarantæne%20-%20indsigelse">{{ contact }}</a>, hvis du vil gøre indsigelse mod, at APICVR.dk viser en oplysning om dig, have indsigt i hvad vi behandler, eller have noget rettet eller slettet. Skriv hvilken side eller hvilket navn det drejer sig om. Send ikke dit CPR-nummer.</p>
+
+            <h2>Hvad vi viser og gemmer</h2>
+            <p>Formålet er at gøre oplysningerne fra det offentlige register tilgængelige på en side og gennem et API. Vi gemmer ingen historik over udløbne karantæner.</p>
+            <ul>
+                <li>Navn, type af konkurskarantæne, udløbsdato og postens CVR-nøgle (enhedsnummer).</li>
+                <li>Ingen adresser, fødselsdata eller CPR-numre.</li>
+                <li>Kopien erstattes dagligt. Udløbne og fjernede karantæner slettes. Almindelige serverlogs kan indeholde adressen på en side, der har været besøgt.</li>
+            </ul>
+            <p>Dataansvarlig er Noah Böhme Rasmussen, der driver APICVR.dk.</p>
+
+            <h2>Kilden og afgørelsen</h2>
+            <p>Oplysningerne kommer fra {{ source_name }}. Vi kan skjule en post hos os, men vi kan ikke ændre registreringen. Mener du, at selve registreringen er forkert, skal du kontakte Erhvervsstyrelsen. Selve karantænen er besluttet af skifteretten.</p>
+
+            <h2>Klage</h2>
+            <p>Du kan klage over vores behandling af personoplysninger til <a href="https://www.datatilsynet.dk" rel="noopener">Datatilsynet</a>.</p>
+{% endblock %}

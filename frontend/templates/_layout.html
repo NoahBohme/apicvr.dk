@@ -256,6 +256,7 @@
             <a href="{{ ui.home_path }}" class="nav-brand">CVR<span>-</span>API</a>
             <div class="nav-links">
                 {% block nav_extra %}{% endblock %}
+                {% if lang == 'da' %}<a href="/konkurskarantaene" class="hide-sm">Konkurskarantæne</a>{% endif %}
                 <a href="{{ ui.guides_path }}">{{ ui.nav_guides }}</a>
                 <a href="{{ docs_url }}">{{ ui.nav_docs }}</a>
                 <a href="https://github.com/NoahBohme/apicvr.dk" class="hide-sm">GitHub</a>
@@ -285,7 +286,7 @@
                 {% endfor %}
             </div>
             <div class="footer-base">
-                <p>{{ ui.footer_by }} <a href="https://noahbohme.com">Noah Böhme</a> · {{ ui.footer_oss }} · <a href="https://github.com/NoahBohme/apicvr.dk">GitHub</a> · <a href="{{ docs_url }}">{{ ui.nav_docs }}</a> · <a href="{{ swagger_url }}">Swagger</a> · <a href="/llms.txt">llms.txt</a></p>
+                <p>{{ ui.footer_by }} <a href="https://noahbohme.com">Noah Böhme</a> · {{ ui.footer_oss }} · <a href="https://github.com/NoahBohme/apicvr.dk">GitHub</a> · <a href="{{ docs_url }}">{{ ui.nav_docs }}</a> · <a href="{{ swagger_url }}">Swagger</a> · <a href="/llms.txt">llms.txt</a>{% if lang == 'da' %} · <a href="/konkurskarantaene">Konkurskarantæneregisteret</a>{% endif %}</p>
             </div>
         </div>
     </footer>

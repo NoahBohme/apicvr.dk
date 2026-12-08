@@ -20,6 +20,8 @@ ENDPOINTS = [
      "Find companies by email or email domain"),
     ("/api/v1/search/phone/{telefon}", "Find virksomheder ud fra telefonnummer",
      "Find companies by phone number"),
+    ("/api/v1/konkurskarantaene", "Aktive konkurskarantæner: liste, navnesøgning og opslag på enhedsnummer",
+     "Active bankruptcy quarantines: list, name search and lookup by enhedsnummer"),
 ]
 
 _DA = {

@@ -1,0 +1,65 @@
+{% extends "_layout.html" %}
+
+{% block head %}
+    <title>{{ seo.title }}</title>
+    <meta name="description" content="{{ seo.description }}">
+    <meta name="robots" content="{{ robots }}">
+{% if 'noindex' not in robots %}    <link rel="canonical" href="{{ site_url }}{{ path }}">
+{% endif %}    <meta property="og:site_name" content="APICVR.dk">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ seo.h1 }}">
+    <meta property="og:description" content="{{ seo.description }}">
+    <meta property="og:url" content="{{ site_url }}{{ path }}">
+    <meta property="og:locale" content="da_DK">
+    <meta property="og:image" content="{{ site_url }}/static/og-da.png">
+    <style>
+        .kk-form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+        .kk-form input { flex: 1 1 260px; padding: 12px 14px; font: inherit; border: 2px solid var(--line); border-radius: 8px; background: white; }
+        .kk-form input:focus { outline: none; border-color: var(--navy-2); }
+        .kk-form button { padding: 12px 22px; font: inherit; font-weight: 600; border: 0; border-radius: 6px; background: var(--navy); color: white; cursor: pointer; }
+        .article td.num, .article th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .kk-meta { color: var(--muted); font-size: 0.9em; }
+        .kk-pager { display: flex; justify-content: space-between; gap: 16px; }
+        .article dl { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 4px 18px; margin-bottom: 20px; }
+        .article dl div { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+        .article dl div:first-child { border-top: 0; }
+        .article dt { color: var(--muted); }
+        .article, .sidebar { min-width: 0; }
+        .page-hero h1 { overflow-wrap: anywhere; hyphens: auto; }
+        @media (max-width: 600px) { .article th, .article td { padding: 8px 8px; } .article td { overflow-wrap: anywhere; } }
+        @media (max-width: 600px) { .article dl div { grid-template-columns: 1fr; gap: 0; } }
+    </style>
+{% block jsonld %}{% endblock %}
+{% endblock %}
+
+{% block content %}
+    <header class="page-hero">
+        <div class="wrap">
+            <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="/">Forside</a> /
+                {% if path != kk.page %}<a href="{{ kk.page }}">Konkurskarantæne</a> /{% endif %}
+                <span>{% block crumb %}{{ seo.h1 }}{% endblock %}</span>
+            </nav>
+            <h1>{{ seo.h1 }}</h1>
+            {% block lead %}{% endblock %}
+        </div>
+    </header>
+
+    <main class="wrap article-grid">
+        <article class="article">
+{% block article %}{% endblock %}
+        </article>
+        <aside class="sidebar">
+            <div class="side-card">
+                <h3>Konkurskarantæne</h3>
+                <ul>
+                    <li><a href="{{ kk.page }}">Hvad er konkurskarantæne?</a></li>
+                    <li><a href="{{ kk.overview }}">Antal og søgning</a></li>
+                    <li><a href="{{ kk.api }}">API til registeret</a></li>
+                    <li><a href="{{ kk.objection }}">Indsigelse og indsigt</a></li>
+                    <li><a href="/guides/">Guides til CVR API'et</a></li>
+                </ul>
+            </div>
+        </aside>
+    </main>
+{% endblock %}

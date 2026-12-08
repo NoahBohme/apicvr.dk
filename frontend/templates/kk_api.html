@@ -1,0 +1,40 @@
+{% extends "_kk_base.html" %}
+
+{% block jsonld %}
+    <script type="application/ld+json">
+    {"@context": "https://schema.org", "@type": "WebAPI", "name": "Konkurskarantæne API", "description": {{ seo.description|tojson }},
+     "url": "{{ site_url }}{{ path }}", "documentation": "{{ site_url }}/api-dokumentation/#konkurskarantaene",
+     "provider": {"@type": "Organization", "name": "APICVR.dk", "url": "{{ site_url }}/"},
+     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "DKK"}}
+    </script>
+{% endblock %}
+
+{% block lead %}<p class="lead">Hent de igangværende konkurskarantæner som JSON. Ingen API-nøgle og ingen konto, samme vilkår som resten af APICVR.dk.</p>{% endblock %}
+
+{% block article %}
+            <h2>Tre endpoints</h2>
+            <div style="overflow-x:auto"><table>
+                <thead><tr><th>Kald</th><th>Svar</th></tr></thead>
+                <tbody>
+                    <tr><td><code>GET /api/v1/konkurskarantaene?limit=100&amp;offset=0</code></td><td>Alle aktive karantæner, sorteret efter navn. Højst 500 pr. kald.</td></tr>
+                    <tr><td><code>GET /api/v1/konkurskarantaene/search?navn=…</code></td><td>Søgning på navn.</td></tr>
+                    <tr><td><code>GET /api/v1/konkurskarantaene/{enhedsnummer}</code></td><td>Opslag på CVR-enhedsnummer. <code>410</code>, hvis der ingen aktiv karantæne er.</td></tr>
+                </tbody>
+            </table></div>
+            <div class="codeblock"><div class="codeblock-label">bash</div><pre><code>curl "{{ site_url }}/api/v1/konkurskarantaene/search?navn=Fornavn%20Efternavn"</code></pre></div>
+            <h2>Eksempel på svar</h2>
+            <p>Opdigtede data.</p>
+            <div class="codeblock"><div class="codeblock-label">json</div><pre><code>{{ example }}</code></pre></div>
+
+            <h2>Sådan opfører data sig</h2>
+            <ul>
+                <li>Registeret synkroniseres dagligt. Udløbne og fjernede karantæner forsvinder.</li>
+                <li>Er den seneste vellykkede synkronisering over 48 timer gammel, svarer API'et <code>503</code>.</li>
+                <li>Du får kun navn, type, udløbsdato og enhedsnummer. Ingen adresser eller fødselsdata.</li>
+                <li>Enkelte poster har intet enhedsnummer. De findes i listen og søgningen, men ikke i opslaget.</li>
+            </ul>
+
+            <h2>Dit ansvar, når du bruger data</h2>
+            <p>Oplysningerne handler om personer og om en sanktion. Du er selv dataansvarlig for det, du gemmer og viser. Slet dine kopier, når en karantæne udløber eller fjernes, og træf ikke afgørelser om en person alene ud fra et navnematch. Erhvervsstyrelsens <a href="https://datacvr.virk.dk" rel="noopener">CVR</a> er den autoritative kilde, og <a href="https://assets.eu.ctfassets.net/i6cea2ilpb83/6m9zr6aCNR3Bou4FEluutV/fe0b60f32ab7b40e7bc0260265864280/vilkaar_for_brug_af_danske_offentlige_data_v4.pdf" rel="noopener">vilkårene for brug af danske offentlige data</a> gælder.</p>
+            <p>Parametre og fejlkoder står i <a href="/api-dokumentation/#konkurskarantaene">API-dokumentationen</a> og i <a href="/docs">Swagger</a>.</p>
+{% endblock %}

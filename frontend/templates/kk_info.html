@@ -1,0 +1,46 @@
+{% extends "_kk_base.html" %}
+
+{% block jsonld %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {"@type": "Article", "headline": {{ c.h1|tojson }}, "description": {{ c.description|tojson }}, "inLanguage": "da",
+         "url": "{{ site_url }}{{ path }}", "dateModified": "{{ c.reviewed }}",
+         "author": {"@type": "Person", "name": "Noah Böhme", "url": "https://noahbohme.com"},
+         "publisher": {"@type": "Organization", "name": "APICVR.dk", "url": "{{ site_url }}/"}},
+        {"@type": "BreadcrumbList", "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Forside", "item": "{{ site_url }}/"},
+          {"@type": "ListItem", "position": 2, "name": "Konkurskarantæne", "item": "{{ site_url }}{{ path }}"}]},
+        {"@type": "FAQPage", "inLanguage": "da", "mainEntity": [
+          {% for q, a in faq %}{"@type": "Question", "name": {{ q|tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ a|striptags|tojson }}}}{% if not loop.last %},{% endif %}
+          {% endfor %}]}
+      ]
+    }
+    </script>
+{% endblock %}
+
+{% block crumb %}Konkurskarantæne{% endblock %}
+{% block lead %}<p class="lead">{{ c.lead }}</p>{% endblock %}
+
+{% block article %}
+{% if numbers %}
+            <p class="note">Lige nu er der <a href="{{ kk.overview }}">{{ numbers.total|num }} aktive konkurskarantæner</a>, heraf {{ numbers.skaerpet|num }} skærpede. Opdateret {{ updated }}.</p>
+{% endif %}
+{% for b in c.blocks %}
+    {% if b[0] == "h2" %}<h2>{{ b[1] }}</h2>
+    {% elif b[0] == "p" %}<p>{{ b[1]|safe }}</p>
+    {% elif b[0] == "ul" %}<ul>{% for item in b[1] %}<li>{{ item|safe }}</li>{% endfor %}</ul>
+    {% elif b[0] == "table" %}<div style="overflow-x:auto"><table><thead><tr>{% for h in b[1] %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for row in b[2] %}<tr>{% for cell in row %}<td>{{ cell|safe }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+{% endfor %}
+            <h2>Ofte stillede spørgsmål</h2>
+            <div class="panel faq">
+                {% for q, a in faq %}
+                <details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ a|safe }}</p></details>
+                {% endfor %}
+            </div>
+            <h2>Kilder</h2>
+            <ul>{% for label, url in c.sources %}<li><a href="{{ url }}" rel="noopener">{{ label }}</a></li>{% endfor %}</ul>
+            <p class="kk-meta">Siden er en oversigt, ikke juridisk rådgivning. Gennemgået {{ c.reviewed|dkdato }}.</p>
+{% endblock %}

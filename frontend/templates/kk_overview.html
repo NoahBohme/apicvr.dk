@@ -1,0 +1,34 @@
+{% extends "_kk_base.html" %}
+
+{% block lead %}<p class="lead">{{ numbers.total|num }} igangværende konkurskarantæner. Tallene opdateres dagligt fra Erhvervsstyrelsens register.</p>{% endblock %}
+
+{% block article %}
+            <h2>Søg på navn</h2>
+            <form class="kk-form" action="{{ kk.list }}" method="get" role="search">
+                <input type="search" name="q" aria-label="Navn" placeholder="Fornavn og efternavn" required minlength="2" maxlength="100">
+                <button type="submit">Søg i registeret</button>
+            </form>
+            <p><a href="{{ kk.list }}">Se hele registeret</a></p>
+
+            <h2>Antal lige nu</h2>
+            <div style="overflow-x:auto"><table>
+                <tbody>
+                    <tr><td>Aktive konkurskarantæner i alt</td><td class="num">{{ numbers.total|num }}</td></tr>
+                    <tr><td>Almindelig konkurskarantæne</td><td class="num">{{ numbers.almindelig|num }}</td></tr>
+                    <tr><td>Skærpet konkurskarantæne</td><td class="num">{{ numbers.skaerpet|num }}</td></tr>
+                    <tr><td>Udløber inden for et år</td><td class="num">{{ numbers.udloeber_inden_et_aar|num }}</td></tr>
+                </tbody>
+            </table></div>
+
+            <h2>Fordelt på udløbsår</h2>
+            <div style="overflow-x:auto"><table>
+                <thead><tr><th>Udløbsår</th><th class="num">Almindelig</th><th class="num">Skærpet</th><th class="num">I alt</th></tr></thead>
+                <tbody>
+                {% for year, almindelig, skaerpet in numbers.by_year %}
+                    <tr><td>{{ year }}</td><td class="num">{{ almindelig|num }}</td><td class="num">{{ skaerpet|num }}</td><td class="num">{{ (almindelig + skaerpet)|num }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            <p class="kk-meta">En post med både almindelig og skærpet karantæne tælles som skærpet og placeres efter den seneste udløbsdato. Udløbne karantæner fjernes fra registeret, så tallene viser ikke, hvor mange der er pålagt gennem tiden.</p>
+            {% include "_kk_source.html" %}
+{% endblock %}

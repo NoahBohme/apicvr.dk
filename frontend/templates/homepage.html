@@ -249,6 +249,15 @@ echo $company["name"] . ", " . $company["city"];</pre></div>
             </div>
         </section>
 
+        {% if lang == 'da' %}
+        <section class="block" aria-labelledby="kk-heading">
+            <div class="wrap">
+                <h2 id="kk-heading">Konkurskarantæneregisteret</h2>
+                <p class="sub">Se <a href="/konkurskarantaene/oversigt">antallet af aktive konkurskarantæner</a>, læs <a href="/konkurskarantaene">reglerne om konkurskarantæne</a>, eller hent registeret gennem <a href="/konkurskarantaene/api">API'et</a>.</p>
+            </div>
+        </section>
+        {% endif %}
+
         <section class="block" id="guides" aria-labelledby="guides-heading">
             <div class="wrap">
                 <h2 id="guides-heading">{{ ui.home_guides_heading }}</h2>

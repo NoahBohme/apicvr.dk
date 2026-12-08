@@ -1,0 +1,29 @@
+{% extends "_kk_base.html" %}
+
+{% block article %}
+            <form class="kk-form" action="{{ kk.list }}" method="get" role="search">
+                <input type="search" name="q" value="{{ q }}" aria-label="Navn" placeholder="Fornavn og efternavn" required minlength="2" maxlength="100">
+                <button type="submit">Søg i registeret</button>
+            </form>
+            <p>{% if q %}{{ total|num }} match på “{{ q }}”. <a href="{{ kk.list }}">Vis hele registeret</a>{% else %}{{ total|num }} aktive karantæner, sorteret efter navn.{% endif %} Flere personer kan have samme navn.</p>
+            {% if records %}
+            <div style="overflow-x:auto"><table>
+                <thead><tr><th>Navn</th><th>Type</th><th>Udløber</th></tr></thead>
+                <tbody>
+                {% for r in records %}
+                    <tr><td><a href="{{ kk.person }}{{ r.id }}" rel="nofollow">{{ r.navn }}</a></td><td>{{ "Skærpet" if r.type == "skaerpet" else "Almindelig" }}</td><td>{{ r.udloeber|dkdato }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% else %}
+            <p>Ingen aktive karantæner matcher. Prøv med færre ord, fx kun efternavnet.</p>
+            {% endif %}
+            {% if pages > 1 %}
+            <p class="kk-pager">
+                <span>{% if side > 1 %}<a href="{{ kk.list }}?{% if q %}q={{ q|urlencode }}&amp;{% endif %}side={{ side - 1 }}">Forrige side</a>{% endif %}</span>
+                <span>Side {{ side }} af {{ pages }}</span>
+                <span>{% if side < pages %}<a href="{{ kk.list }}?{% if q %}q={{ q|urlencode }}&amp;{% endif %}side={{ side + 1 }}">Næste side</a>{% endif %}</span>
+            </p>
+            {% endif %}
+            {% include "_kk_source.html" %}
+{% endblock %}
