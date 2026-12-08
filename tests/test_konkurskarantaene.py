@@ -221,6 +221,14 @@ class SyncTest(RegisterTestCase):
             self.assertTrue(register.sync_if_due())
             roles.assert_called_once()
 
+    def test_only_a_failure_delays_the_next_attempt(self):
+        self.sync(ANNA)  # roles never synced, e.g. right after a deploy
+        with mock.patch.object(register, "sync"), mock.patch.object(register, "sync_relations"):
+            self.assertTrue(register.sync_if_due())
+        with self.assertRaises(register.SyncError):
+            register.sync_relations(FakeParticipants(status=500))
+        self.assertFalse(register.sync_if_due())
+
     def test_suppressed_record_is_hidden_at_once(self):
         self.sync(ANNA, BO)
         os.environ["KONKURSKARANTAENE_SKJUL"] = "4000000001"

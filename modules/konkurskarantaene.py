@@ -400,7 +400,7 @@ def sync_if_due() -> bool:
     now = _now()
     if success and now - success < _SYNC_EVERY:
         return False
-    if attempt and now - attempt < _RETRY_AFTER:
+    if meta.get("last_error") and attempt and now - attempt < _RETRY_AFTER:
         return False
     with open(db_path() + ".lock", "w") as lock:
         try:
