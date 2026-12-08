@@ -88,12 +88,51 @@ class FakeOAK:
         })
 
 
+def role(cvr, firm, kind="direktion", since="2019-01-01", until=None):
+    """One company relation as the participant index returns it."""
+    hovedtype, name, attribute, value = {
+        "direktion": ("LEDELSESORGAN", "Direktion", "FUNKTION", "DIREKTØR"),
+        "ejer": ("REGISTER", "EJERREGISTER", "EJERANDEL_PROCENT", "0.5"),
+        "stifter": ("STIFTERE", "Stiftere", "FUNKTION", "STIFTERE"),
+    }[kind]
+    period = {"gyldigFra": since, "gyldigTil": until}
+    return {
+        "virksomhed": {"cvrNummer": cvr, "navne": [{"navn": firm, "periode": {"gyldigFra": since}}]},
+        "organisationer": [{
+            "hovedtype": hovedtype,
+            "organisationsNavn": [{"navn": name}],
+            "medlemsData": [{"attributter": [{"type": attribute, "vaerdier": [
+                {"vaerdi": value, "periode": period}]}]}],
+        }],
+    }
+
+
+class FakeParticipants:
+    def __init__(self, roles=None, status=200):
+        self.roles, self.status = roles or {}, status
+
+    def request(self, method, url, json=None, **kwargs):
+        numbers = json["query"]["terms"]["Vrdeltagerperson.enhedsNummer"]
+        hits = [{"_source": {"Vrdeltagerperson": {
+            "enhedsNummer": n, "virksomhedSummariskRelation": self.roles[n]}}}
+            for n in numbers if n in self.roles]
+        return FakeResponse({"hits": {"hits": hits}}, status=self.status)
+
+
+ROLES = {
+    4000000001: [role(11111111, "Eksempel ApS", until="2024-05-01"),
+                 role(11111111, "Eksempel ApS", "ejer"),
+                 role(22222222, "Kun Stiftet ApS", "stifter")],
+    4000000002: [role(11111111, "Eksempel ApS", until="2020-01-01")],
+}
+
+
 class RegisterTestCase(unittest.TestCase):
     def setUp(self):
         for path in (register.db_path(), register.db_path() + ".lock"):
             if os.path.exists(path):
                 os.remove(path)
-        register._cache.update(stamp=None, rows=[], synced=None)
+        register._cache.update(register._EMPTY, stamp=None)
         patches = [
             mock.patch.object(register, "_PAGE_PAUSE", 0),
             mock.patch.dict(os.environ, {"KONKURSKARANTAENE_INDEXING": "", "KONKURSKARANTAENE_SKJUL": ""}),
@@ -110,7 +149,7 @@ class RegisterTestCase(unittest.TestCase):
         then = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).isoformat()
         conn = sqlite3.connect(register.db_path())
         with conn:
-            conn.execute("UPDATE meta SET v = ? WHERE k IN ('last_success', 'last_attempt')", (then,))
+            conn.execute("UPDATE meta SET v = ? WHERE k != 'last_error'", (then,))
         conn.close()
         register._cache.update(stamp=None)
 
@@ -171,14 +210,16 @@ class SyncTest(RegisterTestCase):
         self.assertEqual(len(register.snapshot()[0]), 150)
 
     def test_due_logic_backs_off(self):
-        with mock.patch.object(register, "sync") as sync:
+        with mock.patch.object(register, "sync") as sync, mock.patch.object(register, "sync_relations"):
             self.assertTrue(register.sync_if_due())
             sync.assert_called_once()
         self.sync(ANNA)
+        register.sync_relations(FakeParticipants())
         self.assertFalse(register.sync_if_due())
         self.age_copy(24)
-        with mock.patch.object(register, "sync") as sync:
+        with mock.patch.object(register, "sync"), mock.patch.object(register, "sync_relations") as roles:
             self.assertTrue(register.sync_if_due())
+            roles.assert_called_once()
 
     def test_suppressed_record_is_hidden_at_once(self):
         self.sync(ANNA, BO)
@@ -262,6 +303,83 @@ class ApiTest(RegisterTestCase):
             self.assertIn(path, paths)
         for url in ("/api-dokumentation/", "/en/api-reference/", "/llms.txt"):
             self.assertIn("/api/v1/konkurskarantaene", self.client.get(url).text, url)
+
+
+class CompanyLinkTest(RegisterTestCase):
+    def setUp(self):
+        super().setUp()
+        self.sync(ANNA, BO)
+        register.sync_relations(FakeParticipants(ROLES))
+
+    def lookup(self, cvr=11111111):
+        company = {"vat": cvr, "name": "Eksempel ApS"}
+        with mock.patch("app.main.search_cvr_api", return_value=company):
+            return self.client.get(f"/api/v1/{cvr}").json()["konkurskarantaene"]
+
+    def test_current_and_former_roles(self):
+        anna, bo = register.company_matches(11111111)
+        self.assertTrue(anna["aktuel"])
+        self.assertEqual([(r["rolle"], r["aktuel"]) for r in anna["roller"]],
+                         [("Legal ejer", True), ("Direktør", False)])
+        self.assertFalse(bo["aktuel"])
+        self.assertEqual(register.company_matches(22222222), [])  # founders don't count
+
+    def test_endpoint_and_tag(self):
+        body = self.client.get("/api/v1/11111111/konkurskarantaene").json()
+        self.assertEqual([p["navn"] for p in body["personer"]], ["Anna Testesen", "Bo Prøve-Hansen"])
+        self.assertEqual([m["enhedsnummer"] for m in self.lookup()], [4000000001, 4000000002])
+        self.assertEqual(self.lookup(33333333), [])
+
+    def test_search_results_are_tagged(self):
+        with mock.patch("app.main.search_cvr_by_name", return_value=[{"vat": 11111111}, {"vat": 5}]):
+            first, second = self.client.get("/api/v1/search/company/x").json()
+        self.assertEqual(len(first["konkurskarantaene"]), 2)
+        self.assertEqual(second["konkurskarantaene"], [])
+
+    def test_unchecked_is_null_not_clean(self):
+        self.age_copy(49)
+        self.assertIsNone(self.lookup())
+        self.assertEqual(self.client.get("/api/v1/11111111/konkurskarantaene").status_code, 503)
+        self.assertEqual(self.client.get("/konkurskarantaene/virksomhed/11111111").status_code, 503)
+
+    def test_removed_person_takes_the_company_links_along(self):
+        self.sync(BO)
+        self.assertEqual([m["navn"] for m in register.company_matches(11111111)], ["Bo Prøve-Hansen"])
+        self.sync(doc(4000000009, "Ny Person"))
+        self.assertEqual(self.client.get("/konkurskarantaene/virksomhed/11111111").status_code, 410)
+        with open(register.db_path(), "rb") as f:
+            self.assertNotIn(b"Eksempel ApS", f.read())
+
+    def test_failed_role_sync_keeps_the_old_links(self):
+        with self.assertRaises(register.SyncError):
+            register.sync_relations(FakeParticipants(status=500))
+        self.assertEqual(len(register.company_matches(11111111)), 2)
+
+    def test_pages_link_both_ways(self):
+        person = self.client.get("/konkurskarantaene/person/4000000001").text
+        self.assertIn("/konkurskarantaene/virksomhed/11111111", person)
+        company = self.client.get("/konkurskarantaene/virksomhed/11111111")
+        self.assertEqual(company.status_code, 200)
+        self.assertIn("/konkurskarantaene/person/4000000002", company.text)
+        self.assertIn("noindex", company.headers["x-robots-tag"])
+
+    def test_company_page_shows_the_notice(self):
+        info = {"vat": 11111111, "name": "Eksempel ApS", "p_units": [], "direktion": [],
+                "fuldt_ansvarlige": [], "ejere": []}
+        for url in ("/da/virksomhed/11111111", "/en/company/11111111"):
+            with mock.patch("app.main.search_cvr_api", return_value=dict(info)):
+                self.assertIn("/konkurskarantaene/virksomhed/11111111", self.client.get(url).text, url)
+
+    def test_company_sitemap_follows_the_flag(self):
+        url = "/sitemap-konkurskarantaene-virksomheder-1.xml"
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotIn(url, self.client.get("/robots.txt").text)
+        os.environ["KONKURSKARANTAENE_INDEXING"] = "true"
+        self.assertIn(url, self.client.get("/robots.txt").text)
+        self.assertIn("/konkurskarantaene/virksomhed/11111111<", self.client.get(url).text)
+        self.assertNotIn("22222222", self.client.get(url).text)
+        page = self.client.get("/konkurskarantaene/virksomhed/11111111")
+        self.assertIn('content="index, follow', page.text)
 
 
 class IndexingFlagTest(RegisterTestCase):

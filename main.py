@@ -236,6 +236,14 @@ def _unwrap(result):
     return result
 
 
+def _tag(result, key: str = "vat"):
+    """Add the ``konkurskarantaene`` field to a company dict or list of them."""
+    result = _unwrap(result)
+    for company in result if isinstance(result, list) else [result]:
+        company["konkurskarantaene"] = konkurskarantaene_web.company_tag(company.get(key))
+    return result
+
+
 def _base_context(request: Request) -> dict:
     base_url = str(request.base_url).rstrip("/")
     try:
@@ -413,17 +421,21 @@ async def search_ui_da(request: Request):
 
 @app.get("/da/virksomhed/{cvrNumber}", include_in_schema=False)
 async def company_page_da(request: Request, cvrNumber: str):
-    return templates.TemplateResponse(
-        "/virksomhed.html",
-        {"request": request, "cvrNumber": cvrNumber, "info": _lookup_for_template(cvrNumber, lang="da")},
-    )
+    return _company_page(request, "/virksomhed.html", cvrNumber, "da")
 
 
 @app.get("/en/company/{cvrNumber}", include_in_schema=False)
 async def company_page_en(request: Request, cvrNumber: str):
+    return _company_page(request, "/virksomhed_en.html", cvrNumber, "en")
+
+
+def _company_page(request: Request, template: str, cvr_number: str, lang: str):
+    info = _lookup_for_template(cvr_number, lang=lang)
+    matches = None if info.get("error") else konkurskarantaene_web.company_tag(info.get("vat"))
     return templates.TemplateResponse(
-        "/virksomhed_en.html",
-        {"request": request, "cvrNumber": cvrNumber, "info": _lookup_for_template(cvrNumber, lang="en")},
+        template,
+        {"request": request, "cvrNumber": cvr_number, "info": info, "karantaene": matches},
+        headers={"Cache-Control": "no-store"} if matches else None,
     )
 
 
@@ -470,7 +482,7 @@ def api_search(
             status_code=400,
             detail={"error": "MISSING_QUERY", "message": "At least one of 'name' or 'cvr' must be provided."},
         )
-    return _unwrap(search_cvr_combined(name=name, cvr=cvr, limit=limit))
+    return _tag(search_cvr_combined(name=name, cvr=cvr, limit=limit))
 
 
 @app.get(
@@ -489,7 +501,7 @@ def api_search_by_address(address: str, postal_code: Optional[str] = None, limit
     match → fuzzy multi-field match. Pass `postal_code` to narrow the
     search to a single postal district.
     """
-    return _unwrap(search_cvr_by_address(address, postal_code, limit=limit))
+    return _tag(search_cvr_by_address(address, postal_code, limit=limit))
 
 
 @app.get(
@@ -501,7 +513,7 @@ def api_search_by_address(address: str, postal_code: Optional[str] = None, limit
 )
 def api_search_by_name(companyName: str, limit: int = 100):
     """Prefix-match on the current company name (`nyesteNavn`)."""
-    return _unwrap(search_cvr_by_name(companyName, limit=limit))
+    return _tag(search_cvr_by_name(companyName, limit=limit))
 
 
 @app.get(
@@ -518,7 +530,7 @@ def api_search_fuzzy(companyName: str, limit: int = 100):
     Returns a slimmer shape than the other search endpoints — useful for
     autocompletion and typo tolerance.
     """
-    return _unwrap(search_cvr_by_fuzzy_name(companyName, limit=limit))
+    return _tag(search_cvr_by_fuzzy_name(companyName, limit=limit), "cvr_number")
 
 
 @app.get(
@@ -530,7 +542,7 @@ def api_search_fuzzy(companyName: str, limit: int = 100):
 )
 def api_search_by_email(email: str, limit: int = 100):
     """Find companies with the given email on their public CVR record."""
-    return _unwrap(search_cvr_by_email(email, limit=limit))
+    return _tag(search_cvr_by_email(email, limit=limit))
 
 
 @app.get(
@@ -542,7 +554,7 @@ def api_search_by_email(email: str, limit: int = 100):
 )
 def api_search_by_email_domain(domain: str, limit: int = 100):
     """Find companies whose registered email is on the given domain."""
-    return _unwrap(search_cvr_by_email_domain(domain, limit=limit))
+    return _tag(search_cvr_by_email_domain(domain, limit=limit))
 
 
 @app.get(
@@ -554,33 +566,34 @@ def api_search_by_email_domain(domain: str, limit: int = 100):
 )
 def api_search_by_phone(phone: str, limit: int = 100):
     """Find companies with the given phone number on their public CVR record."""
-    return _unwrap(search_cvr_by_phone(phone, limit=limit))
+    return _tag(search_cvr_by_phone(phone, limit=limit))
 
 
 # Must be registered before the /api/v1/{cvrNumber} catch-all.
 app.include_router(konkurskarantaene_web.api_router)
+app.include_router(konkurskarantaene_web.company_router)
 
 
 # --- Legacy aliases (kept for backwards compatibility, hidden from /docs) --
 
 @app.get("/api/v1/fuzzy_search/company/{companyName}", include_in_schema=False)
 def _legacy_fuzzy_search(companyName: str, limit: int = 100):
-    return _unwrap(search_cvr_by_fuzzy_name(companyName, limit=limit))
+    return _tag(search_cvr_by_fuzzy_name(companyName, limit=limit), "cvr_number")
 
 
 @app.get("/api/v1/email/{email}", include_in_schema=False)
 def _legacy_email(email: str, limit: int = 100):
-    return _unwrap(search_cvr_by_email(email, limit=limit))
+    return _tag(search_cvr_by_email(email, limit=limit))
 
 
 @app.get("/api/v1/email_domain/{domain}", include_in_schema=False)
 def _legacy_email_domain(domain: str, limit: int = 100):
-    return _unwrap(search_cvr_by_email_domain(domain, limit=limit))
+    return _tag(search_cvr_by_email_domain(domain, limit=limit))
 
 
 @app.get("/api/v1/phone/{phone}", include_in_schema=False)
 def _legacy_phone(phone: str, limit: int = 100):
-    return _unwrap(search_cvr_by_phone(phone, limit=limit))
+    return _tag(search_cvr_by_phone(phone, limit=limit))
 
 
 @app.get(
@@ -600,7 +613,7 @@ def api_relations(cvrNumber: int):
     * **ejere** — legal owners with ≥5 % ownership or voting rights,
       including CVR display buckets (e.g. `25-33,32%`).
     """
-    return _unwrap(get_company_relations(cvrNumber))
+    return _tag(get_company_relations(cvrNumber))
 
 
 @app.get(
@@ -618,7 +631,7 @@ def api_company(cvrNumber: int):
     (P-numbers), plus currently-active *direktion*, *fuldt ansvarlige*
     and *legale ejere*.
     """
-    return _unwrap(search_cvr_api(cvrNumber))
+    return _tag(search_cvr_api(cvrNumber))
 
 
 # --- Kapitalsøg (capital-raise search) ------------------------------------
@@ -652,6 +665,10 @@ async def stats_domain_requests(domain: str, _: bool = Depends(verify_stats_auth
 
 @app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
 async def robots_txt():
+    company_sitemaps = "".join(
+        f"Sitemap: https://apicvr.dk{path}\n"
+        for path in await run_in_threadpool(konkurskarantaene_web.company_sitemaps)
+    )
     return (
         "User-agent: *\n"
         "Allow: /\n"
@@ -661,6 +678,7 @@ async def robots_txt():
         "Disallow: /en/company/\n"
         "\n"
         "Sitemap: https://apicvr.dk/sitemap.xml\n"
+        f"{company_sitemaps}"
         "# LLM-friendly overview: https://apicvr.dk/llms.txt\n"
     )
 
@@ -814,5 +832,19 @@ async def sitemap():
         '        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
         f"{body}\n"
         "</urlset>"
+    )
+    return Response(content=content, media_type="application/xml", headers={"Cache-Control": "no-cache"})
+
+
+@app.get(konkurskarantaene_web.SITEMAP_PREFIX + "{number}.xml", include_in_schema=False)
+def company_sitemap(number: int):
+    paths = konkurskarantaene_web.company_sitemap(number)
+    if paths is None:
+        raise HTTPException(status_code=404)
+    urls = "".join(f"  <url><loc>https://apicvr.dk{path}</loc></url>\n" for path in paths)
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{urls}</urlset>"
     )
     return Response(content=content, media_type="application/xml", headers={"Cache-Control": "no-cache"})

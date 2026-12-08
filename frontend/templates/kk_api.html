@@ -12,13 +12,14 @@
 {% block lead %}<p class="lead">Hent de igangværende konkurskarantæner som JSON. Ingen API-nøgle og ingen konto, samme vilkår som resten af APICVR.dk.</p>{% endblock %}
 
 {% block article %}
-            <h2>Tre endpoints</h2>
+            <h2>Endpoints</h2>
             <div style="overflow-x:auto"><table>
                 <thead><tr><th>Kald</th><th>Svar</th></tr></thead>
                 <tbody>
                     <tr><td><code>GET /api/v1/konkurskarantaene?limit=100&amp;offset=0</code></td><td>Alle aktive karantæner, sorteret efter navn. Højst 500 pr. kald.</td></tr>
                     <tr><td><code>GET /api/v1/konkurskarantaene/search?navn=…</code></td><td>Søgning på navn.</td></tr>
                     <tr><td><code>GET /api/v1/konkurskarantaene/{enhedsnummer}</code></td><td>Opslag på CVR-enhedsnummer. <code>410</code>, hvis der ingen aktiv karantæne er.</td></tr>
+                    <tr><td><code>GET /api/v1/{cvr}/konkurskarantaene</code></td><td>Personer med aktiv karantæne blandt virksomhedens nuværende og tidligere ledelse og ejere. Samme oplysning står i feltet <code>konkurskarantaene</code> på virksomhedsopslag og søgninger.</td></tr>
                 </tbody>
             </table></div>
             <div class="codeblock"><div class="codeblock-label">bash</div><pre><code>curl "{{ site_url }}/api/v1/konkurskarantaene/search?navn=Fornavn%20Efternavn"</code></pre></div>
@@ -30,7 +31,7 @@
             <ul>
                 <li>Registeret synkroniseres dagligt. Udløbne og fjernede karantæner forsvinder.</li>
                 <li>Er den seneste vellykkede synkronisering over 48 timer gammel, svarer API'et <code>503</code>.</li>
-                <li>Du får kun navn, type, udløbsdato og enhedsnummer. Ingen adresser eller fødselsdata.</li>
+                <li>Du får navn, type, udløbsdato, enhedsnummer og eventuelle virksomhedsroller. Ingen adresser eller fødselsdata.</li>
                 <li>Enkelte poster har intet enhedsnummer. De findes i listen og søgningen, men ikke i opslaget.</li>
             </ul>
 

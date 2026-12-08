@@ -295,6 +295,16 @@
                 {% endif %}
             </div>
 
+            {% if karantaene %}
+            <div class="api-section" style="border-left-color: #d32f2f; margin-bottom: 20px;">
+                <h3>Konkurskarantæne i ledelse eller ejerkreds</h3>
+                {% for m in karantaene %}
+                <p><a href="{{ m.url }}">{{ m.navn }}</a>: {{ "skærpet" if m.type == "skaerpet" else "almindelig" }} konkurskarantæne til {{ m.udloeber }}. {% for r in m.roller %}{{ r.rolle }} ({{ "nuværende" if r.aktuel else "tidligere" }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+                {% endfor %}
+                <p><a href="/konkurskarantaene/virksomhed/{{ info['vat'] }}">Se roller og perioder</a>. Karantænen gælder personen, ikke virksomheden.</p>
+            </div>
+            {% endif %}
+
             <div class="cards-grid">
                 <div class="card">
                     <div class="card-header">

@@ -291,6 +291,16 @@
                 {% endif %}
             </div>
 
+            {% if karantaene %}
+            <div class="api-section" style="border-left-color: #d32f2f; margin-bottom: 20px;">
+                <h3>Bankruptcy quarantine among management or owners</h3>
+                {% for m in karantaene %}
+                <p><a href="{{ m.url }}">{{ m.navn }}</a>: {{ "extended" if m.type == "skaerpet" else "ordinary" }} quarantine until {{ m.udloeber }}. {{ "Currently has a role in the company" if m.aktuel_rolle else "Former role in the company" }}.</p>
+                {% endfor %}
+                <p><a href="/konkurskarantaene/virksomhed/{{ info['vat'] }}">See roles and periods (in Danish)</a>. The quarantine applies to the person, not the company.</p>
+            </div>
+            {% endif %}
+
             <div class="cards-grid">
                 <div class="card">
                     <div class="card-header">
