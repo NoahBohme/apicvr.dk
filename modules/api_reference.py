@@ -162,6 +162,51 @@ ENDPOINTS = [
             "text": "Find companies with the phone number on their public CVR record.",
         },
     },
+    {
+        "path": "/api/v1/konkurskarantaene",
+        "anchor": "konkurskarantaene",
+        "example": "/api/v1/konkurskarantaene?limit=5",
+        "da": {
+            "name": "Liste over aktive konkurskarantæner",
+            "text": (
+                "Alle igangværende konkurskarantæner sorteret efter navn: navn, type og udløbsdato. "
+                "Synkroniseres dagligt. Svarer <code>503</code>, hvis kopien er over 48 timer gammel."
+            ),
+        },
+        "en": {
+            "name": "List active bankruptcy quarantines",
+            "text": (
+                "Every running bankruptcy quarantine, sorted by name: name, type and expiry date. "
+                "Synced daily. Returns <code>503</code> if the copy is more than 48 hours old."
+            ),
+        },
+    },
+    {
+        "path": "/api/v1/konkurskarantaene/search",
+        "anchor": "konkurskarantaene-soegning",
+        "example": "/api/v1/konkurskarantaene/search?navn=Fornavn%20Efternavn",
+        "da": {
+            "name": "Søg konkurskarantæne på navn",
+            "text": "Hvert ord i <code>navn</code> skal indlede et ord i det registrerede navn. Navnesammenfald forekommer.",
+        },
+        "en": {
+            "name": "Search quarantines by name",
+            "text": "Every word in <code>navn</code> must start a word in the registered name. Different people share names.",
+        },
+    },
+    {
+        "path": "/api/v1/konkurskarantaene/{enhedsnummer}",
+        "anchor": "konkurskarantaene-opslag",
+        "example": "/api/v1/konkurskarantaene/4007654321",
+        "da": {
+            "name": "Konkurskarantæne på enhedsnummer",
+            "text": "Den aktive karantæne for et CVR-enhedsnummer. Svarer <code>410</code>, når der ingen aktiv karantæne er.",
+        },
+        "en": {
+            "name": "Quarantine by enhedsnummer",
+            "text": "The active quarantine for a CVR enhedsnummer. Returns <code>410</code> when there is none.",
+        },
+    },
 ]
 
 # Parameter descriptions (OpenAPI has none for these).
@@ -175,6 +220,9 @@ PARAMS = {
     "email": {"da": "Fuld emailadresse.", "en": "Full email address."},
     "domain": {"da": "Domæne uden @, fx <code>firma.dk</code>.", "en": "Domain without @, e.g. <code>firma.dk</code>."},
     "phone": {"da": "Telefonnummer, 8 cifre uden landekode.", "en": "Phone number, 8 digits without country code."},
+    "navn": {"da": "Hele eller begyndelsen af et personnavn, mindst 2 tegn.", "en": "Full or partial person name, at least 2 characters."},
+    "offset": {"da": "Antal resultater, der springes over (standard 0).", "en": "Number of results to skip (default 0)."},
+    "enhedsnummer": {"da": "CVR-enhedsnummer for personen.", "en": "The person's CVR enhedsnummer."},
     "limit": {"da": "Maks. antal resultater (standard 100).", "en": "Max number of results (default 100)."},
 }
 
@@ -210,6 +258,8 @@ COMPANY_FIELDS = [
 ERRORS = [
     ("400", "MISSING_QUERY", "<code>/api/v1/search</code> blev kaldt uden <code>name</code> eller <code>cvr</code>.", "<code>/api/v1/search</code> was called without <code>name</code> or <code>cvr</code>."),
     ("404", "NOT_FOUND", "Ingen virksomhed med det CVR-nummer.", "No company with that CVR number."),
+    ("410", "GONE", "Ingen aktiv konkurskarantæne på det enhedsnummer.", "No active bankruptcy quarantine for that enhedsnummer."),
+    ("503", "REGISTER_UNAVAILABLE", "Kopien af konkurskarantæneregisteret er for gammel til at blive vist.", "The copy of the bankruptcy quarantine register is too old to be served."),
     ("422", "–", "En parameter har forkert type, fx et CVR-nummer med bogstaver.", "A parameter has the wrong type, e.g. a CVR number containing letters."),
     ("502", "HTTP_ERROR", "Erhvervsstyrelsens CVR-distribution svarede med en fejl. Prøv igen.", "The Danish Business Authority's CVR distribution returned an error. Retry."),
     ("502", "TRANSPORT_ERROR", "CVR-distributionen kunne ikke nås. Prøv igen om lidt.", "The CVR distribution could not be reached. Retry shortly."),

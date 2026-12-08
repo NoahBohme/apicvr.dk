@@ -1,0 +1,18 @@
+{% extends "_kk_base.html" %}
+
+{% block crumb %}Registreret karantæne{% endblock %}
+
+{% block article %}
+            <dl>
+                <div><dt>Navn</dt><dd>{{ record.navn }}</dd></div>
+                {% if record.skaerpet_udloeber %}
+                <div><dt>Skærpet konkurskarantæne</dt><dd>Udløber {{ record.skaerpet_udloeber|dkdato }}</dd></div>
+                {% endif %}
+                {% if record.almindelig_udloeber %}
+                <div><dt>Almindelig konkurskarantæne</dt><dd>Udløber {{ record.almindelig_udloeber|dkdato }}</dd></div>
+                {% endif %}
+            </dl>
+            <p>Oplysningen gælder den person, Erhvervsstyrelsen har registreret. Flere personer kan have samme navn, så navnet alene identificerer ikke nogen.</p>
+            <p><a href="{{ kk.page }}">Læs, hvad en konkurskarantæne indebærer</a></p>
+            {% include "_kk_source.html" %}
+{% endblock %}

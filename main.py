@@ -33,6 +33,7 @@ from apis.searchcvr import (
 )
 from app.modules.kapitalsog import show_capital_result
 from app.modules import api_reference, guides
+from app.modules import konkurskarantaene, konkurskarantaene_web
 from app.modules.homepage_content import CONTENT as HOMEPAGE_CONTENT, ENDPOINTS as HOMEPAGE_ENDPOINTS
 from app.modules.site_ui import UI
 from app.modules.stats import get_domain_requests, get_public_stats, get_stats, init_db, log_request
@@ -112,6 +113,8 @@ curl https://apicvr.dk/api/v1/41013583
   current *direktion*, *fully-liable participants*, and *legal owners*.
 * **Search** by name (prefix or fuzzy), email, email domain, phone,
   or street address.
+* **Konkurskarantæner** — list, search and look up the running bankruptcy
+  quarantines under `/api/v1/konkurskarantaene`.
 * **Just the leadership** — hit `/api/v1/{cvr}/direktion-og-ansvarlig`
   for a slim response with only the people/entities that matter.
 
@@ -138,6 +141,10 @@ _TAGS_METADATA = [
     {
         "name": "Search",
         "description": "Find companies by name, email, phone, or address.",
+    },
+    {
+        "name": "Konkurskarantæne",
+        "description": "Running bankruptcy quarantines from ERST's register, synced daily.",
     },
 ]
 
@@ -385,6 +392,16 @@ def _render_api_reference(request: Request, lang: str):
     return templates.TemplateResponse("/api_reference.html", context)
 
 
+# --- Konkurskarantæne ------------------------------------------------------
+
+app.include_router(konkurskarantaene_web.page_router(templates, _site_context))
+
+
+@app.on_event("startup")
+def _start_register_sync():
+    konkurskarantaene.start_scheduler()
+
+
 # --- Search UI -------------------------------------------------------------
 
 @app.get("/da/search/", include_in_schema=False)
@@ -538,6 +555,10 @@ def api_search_by_email_domain(domain: str, limit: int = 100):
 def api_search_by_phone(phone: str, limit: int = 100):
     """Find companies with the given phone number on their public CVR record."""
     return _unwrap(search_cvr_by_phone(phone, limit=limit))
+
+
+# Must be registered before the /api/v1/{cvrNumber} catch-all.
+app.include_router(konkurskarantaene_web.api_router)
 
 
 # --- Legacy aliases (kept for backwards compatibility, hidden from /docs) --
@@ -781,7 +802,12 @@ async def sitemap():
         lines.append("  </url>")
         return "\n".join(lines)
 
-    body = "\n".join(_url(*entry) for entry in _SITEMAP_URLS)
+    # Built per request: person pages come and go with the register.
+    register_urls = [
+        ("https://apicvr.dk" + path, [], "daily", "0.8" if "/person/" not in path else "0.3")
+        for path in await run_in_threadpool(konkurskarantaene_web.sitemap_paths)
+    ]
+    body = "\n".join(_url(*entry) for entry in _SITEMAP_URLS + register_urls)
     content = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n'
@@ -789,4 +815,4 @@ async def sitemap():
         f"{body}\n"
         "</urlset>"
     )
-    return Response(content=content, media_type="application/xml")
+    return Response(content=content, media_type="application/xml", headers={"Cache-Control": "no-cache"})
