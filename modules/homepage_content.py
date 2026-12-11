@@ -88,7 +88,8 @@ _DA = {
          "Det oversætter Erhvervsstyrelsens komplekse datastruktur til simpel, stabil JSON."),
         ("Er CVR-API gratis?",
          "Ja. API'et er gratis og kræver hverken konto eller API-nøgle. Der gælder rimelige rate limits. "
-         "Skal du bruge vedvarende høj trafik, så skriv til noah@noahbohme.com."),
+         "Skal du bruge vedvarende høj trafik, så skriv til noah@noahbohme.com. "
+         "Se <a href=\"/priser\">priser sammenlignet med andre CVR API'er</a>."),
         ("Hvor kommer data fra?",
          "Data hentes fra distribution.virk.dk, som er Erhvervsstyrelsens officielle distribution af CVR-data. "
          "Opslag sker live, så du får de nyeste registrerede oplysninger."),
@@ -185,7 +186,8 @@ _EN = {
          "It turns the Danish Business Authority's complex data model into simple, stable JSON."),
         ("Is CVR-API free?",
          "Yes. The API is free and needs no account or API key. Fair-use rate limits apply. "
-         "If you need sustained heavy traffic, email noah@noahbohme.com."),
+         "If you need sustained heavy traffic, email noah@noahbohme.com. "
+         "See <a href=\"/en/pricing\">pricing compared with other CVR APIs</a>."),
         ("Where does the data come from?",
          "Data comes from distribution.virk.dk, the Danish Business Authority's official CVR distribution. "
          "Lookups happen live, so you get the latest registered information."),

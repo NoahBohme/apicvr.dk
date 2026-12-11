@@ -4,6 +4,8 @@ UI = {
     "da": {
         "home_path": "/",
         "guides_path": "/guides/",
+        "pricing_path": "/priser",
+        "nav_pricing": "Priser",
         "nav_guides": "Guides",
         "nav_docs": "Dokumentation",
         "footer_by": "Udviklet af",
@@ -32,6 +34,8 @@ UI = {
     "en": {
         "home_path": "/en/",
         "guides_path": "/en/guides/",
+        "pricing_path": "/en/pricing",
+        "nav_pricing": "Pricing",
         "nav_guides": "Guides",
         "nav_docs": "Docs",
         "footer_by": "Built by",
