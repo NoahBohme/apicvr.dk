@@ -257,6 +257,7 @@
             <div class="nav-links">
                 {% block nav_extra %}{% endblock %}
                 {% if lang == 'da' %}<a href="/konkurskarantaene" class="hide-sm">Konkurskarantæne</a>{% endif %}
+                <a href="{{ ui.pricing_path }}" class="hide-sm">{{ ui.nav_pricing }}</a>
                 <a href="{{ ui.guides_path }}">{{ ui.nav_guides }}</a>
                 <a href="{{ docs_url }}">{{ ui.nav_docs }}</a>
                 <a href="https://github.com/NoahBohme/apicvr.dk" class="hide-sm">GitHub</a>
