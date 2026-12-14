@@ -5,11 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {% set has_error = info.get('error') %}
     {% if has_error %}
+    <meta name="robots" content="noindex">
     <meta name="description" content="Fejl ved virksomhedsopslag - CVR-API">
     <title>Fejl ved opslag - CVR-API</title>
     {% else %}
     <meta name="description" content="{{ info['name'] }} — CVR-nummer {{ info['vat'] }}. Virksomhedsoplysninger fra Det Centrale Virksomhedsregister.">
+    {% if indexable %}
+    <meta name="robots" content="index, follow, max-snippet:-1">
+    <link rel="canonical" href="{{ alt_da }}">
+    <link rel="alternate" hreflang="da" href="{{ alt_da }}">
+    <link rel="alternate" hreflang="en" href="{{ alt_en }}">
+    <link rel="alternate" hreflang="x-default" href="{{ alt_da }}">
+    {% else %}
     <meta name="robots" content="noindex">
+    {% endif %}
     <title>{{ info['name'] }} (CVR {{ info['vat'] }}) - CVR-API</title>
     {% endif %}
     <style>
@@ -354,7 +363,10 @@
             {% set direktion = info.get('direktion') or [] %}
             {% set fuldt_ansvarlige = info.get('fuldt_ansvarlige') or [] %}
             {% set ejere = info.get('ejere') or [] %}
-            {% if direktion or fuldt_ansvarlige or ejere %}
+            {% if indexable %}
+            {% set labels = {"own": "Ejerandel", "vote": "Stemmerettigheder", "start": "Startdato", "dir": "Direktion", "full": "Fuldt ansvarlige deltagere", "owners": "Legale ejere"} %}
+            {% include '_people_loader.html' %}
+            {% elif direktion or fuldt_ansvarlige or ejere %}
             <div class="cards-grid">
                 {% if direktion %}
                 <div class="card">

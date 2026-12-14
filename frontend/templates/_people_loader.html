@@ -1,0 +1,40 @@
+{# Management and owners for indexable company pages. Kept out of the HTML so
+   search engines do not index persons: the data comes from /api/, which
+   robots.txt blocks, and is rendered with textContent. #}
+<div class="cards-grid" id="people" data-vat="{{ info['vat'] }}" hidden></div>
+<script>
+(function () {
+  var L = {{ labels|tojson }};
+  var root = document.getElementById('people');
+  fetch('/api/v1/' + root.dataset.vat + '/direktion-og-ansvarlig', {headers: {Accept: 'application/json'}})
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d) return;
+      function meta(parent, text) {
+        var m = document.createElement('span'); m.className = 'info-meta'; m.textContent = text; parent.appendChild(m);
+      }
+      function card(title, rows) {
+        if (!rows || !rows.length) return;
+        var c = document.createElement('div'); c.className = 'card';
+        var h = document.createElement('div'); h.className = 'card-header';
+        var h2 = document.createElement('h2'); h2.textContent = title; h.appendChild(h2); c.appendChild(h);
+        var b = document.createElement('div'); b.className = 'card-body';
+        rows.forEach(function (p) {
+          var i = document.createElement('div'); i.className = 'info-item';
+          if (p.role) { var l = document.createElement('span'); l.className = 'info-label'; l.textContent = p.role; i.appendChild(l); }
+          var n = document.createElement('span'); n.className = 'info-value'; n.textContent = p.name || ''; i.appendChild(n);
+          if (p.ownership_range) meta(i, L.own + ': ' + p.ownership_range);
+          if (p.voting_rights_range) meta(i, L.vote + ': ' + p.voting_rights_range);
+          if (p.address) meta(i, p.address + (p.zipcode ? ', ' + p.zipcode + ' ' + (p.city || '') : ''));
+          else if (p.country) meta(i, p.country);
+          if (p.startdate) meta(i, L.start + ': ' + p.startdate);
+          b.appendChild(i);
+        });
+        c.appendChild(b); root.appendChild(c);
+      }
+      card(L.dir, d.direktion); card(L.full, d.fuldt_ansvarlige); card(L.owners, d.ejere);
+      if (root.children.length) root.hidden = false;
+    })
+    .catch(function () {});
+})();
+</script>

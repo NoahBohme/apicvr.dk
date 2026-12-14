@@ -429,14 +429,40 @@ async def company_page_en(request: Request, cvrNumber: str):
     return _company_page(request, "/virksomhed_en.html", cvrNumber, "en")
 
 
+_PERSONAL_FORMS = ("enkeltmand", "personlig")
+
+
+def _company_indexable(info: dict, quarantine) -> bool:
+    """
+    Whether a company page may be indexed.
+
+    Pages that name natural persons stay noindex: sole proprietorships (the
+    company *is* the person), advertising-protected companies, and companies
+    tied to a bankruptcy quarantine. Management and owners are never in the
+    indexable HTML; they are loaded from /api/, which robots.txt blocks.
+    """
+    if info.get("error") or info.get("protected") or quarantine:
+        return False
+    form = (info.get("companydesc") or "").lower()
+    return not any(word in form for word in _PERSONAL_FORMS)
+
+
 def _company_page(request: Request, template: str, cvr_number: str, lang: str):
     info = _lookup_for_template(cvr_number, lang=lang)
     matches = None if info.get("error") else konkurskarantaene_web.company_tag(info.get("vat"))
-    return templates.TemplateResponse(
-        template,
-        {"request": request, "cvrNumber": cvr_number, "info": info, "karantaene": matches},
-        headers={"Cache-Control": "no-store"} if matches else None,
-    )
+    indexable = _company_indexable(info, matches)
+    headers = {} if indexable else {"X-Robots-Tag": "noindex"}
+    if matches:
+        headers["Cache-Control"] = "no-store"
+    status = 200
+    if info.get("error"):
+        status = info.get("status") if info.get("status") in (400, 404, 429, 502, 503) else 502
+    context = {"request": request, "cvrNumber": cvr_number, "info": info, "karantaene": matches, "indexable": indexable}
+    if indexable:
+        vat = info["vat"]
+        context["alt_da"] = f"{SITE_URL}/da/virksomhed/{vat}"
+        context["alt_en"] = f"{SITE_URL}/en/company/{vat}"
+    return templates.TemplateResponse(template, context, status_code=status, headers=headers or None)
 
 
 def _lookup_for_template(cvr_number: str, *, lang: str) -> dict:
@@ -671,11 +697,9 @@ async def robots_txt():
     )
     return (
         "User-agent: *\n"
-        "Allow: /\n"
         "Disallow: /stats\n"
         "Disallow: /da/search/\n"
-        "Disallow: /da/virksomhed/\n"
-        "Disallow: /en/company/\n"
+        "Disallow: /api/\n"
         "\n"
         "Sitemap: https://apicvr.dk/sitemap.xml\n"
         f"{company_sitemaps}"
