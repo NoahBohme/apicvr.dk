@@ -691,11 +691,12 @@ async def stats_domain_requests(domain: str, _: bool = Depends(verify_stats_auth
 
 @app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
 async def robots_txt():
+    # Cloudflare otherwise edge-caches .txt files for hours; keep changes quick.
     company_sitemaps = "".join(
         f"Sitemap: https://apicvr.dk{path}\n"
         for path in await run_in_threadpool(konkurskarantaene_web.company_sitemaps)
     )
-    return (
+    body = (
         "User-agent: *\n"
         "Disallow: /stats\n"
         "Disallow: /da/search/\n"
@@ -705,6 +706,7 @@ async def robots_txt():
         f"{company_sitemaps}"
         "# LLM-friendly overview: https://apicvr.dk/llms.txt\n"
     )
+    return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=300"})
 
 
 def _llms_txt(full: bool) -> str:
