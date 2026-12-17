@@ -24,8 +24,8 @@
           "@type": "BreadcrumbList",
           "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": {{ ui.crumb_home|tojson }}, "item": "{{ site_url }}{{ ui.home_path }}"},
-            {"@type": "ListItem", "position": 2, "name": "Guides", "item": "{{ site_url }}{{ ui.guides_path }}"},
-            {"@type": "ListItem", "position": 3, "name": {{ c.h1|tojson }}, "item": "{{ site_url }}{{ alt_urls[lang] }}"}
+            {% if not page.path %}{"@type": "ListItem", "position": 2, "name": "Guides", "item": "{{ site_url }}{{ ui.guides_path }}"},{% endif %}
+            {"@type": "ListItem", "position": {{ 2 if page.path else 3 }}, "name": {{ c.h1|tojson }}, "item": "{{ site_url }}{{ alt_urls[lang] }}"}
           ]
         }{% if c.faq %},
         {
@@ -46,8 +46,8 @@
         <div class="wrap">
             <nav class="crumbs" aria-label="Breadcrumb">
                 <a href="{{ ui.home_path }}">{{ ui.crumb_home }}</a> /
-                <a href="{{ ui.guides_path }}">Guides</a> /
-                <span>{{ guide_families[page.family][lang] }}</span>
+                {% if page.path %}<span>{{ ui.nav_pricing }}</span>{% else %}<a href="{{ ui.guides_path }}">Guides</a> /
+                <span>{{ guide_families[page.family][lang] }}</span>{% endif %}
             </nav>
             <h1>{{ c.h1 }}</h1>
             <p class="lead">{{ c.lead }}</p>

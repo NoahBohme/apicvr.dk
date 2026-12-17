@@ -10,6 +10,7 @@ Page schema (one dict per page, in each family module's PAGES list):
         "family": "language",                 # language | usecase | glossary | integration | compare
         "slug": {"da": "cvr-api-python", "en": "cvr-api-python"},
         "related": ["javascript", "php"],     # ids of other pages
+        "path": {"da": "/priser", ...},       # optional top-level URL instead of /guides/<slug>
         "updated": "2026-11-06",              # optional; defaults to GUIDES_UPDATED
         "da": {
             "title": "...",        # <title>, <= 60 chars, keyword first
@@ -34,7 +35,7 @@ Blocks (rendered in order):
 Use {site} inside any string to get the public origin (https://apicvr.dk).
 """
 
-from . import compare, glossary, integration, language, usecase
+from . import compare, glossary, integration, language, pricing, usecase
 
 FAMILIES = {
     "language": {"da": "Kom i gang i dit sprog", "en": "Get started in your language"},
@@ -44,7 +45,7 @@ FAMILIES = {
     "compare": {"da": "Sammenligninger og alternativer", "en": "Comparisons and alternatives"},
 }
 
-PAGES = [*language.PAGES, *usecase.PAGES, *integration.PAGES, *glossary.PAGES, *compare.PAGES]
+PAGES = [*language.PAGES, *usecase.PAGES, *integration.PAGES, *glossary.PAGES, *compare.PAGES, *pricing.PAGES]
 BY_ID = {page["id"]: page for page in PAGES}
 BY_SLUG = {lang: {page["slug"][lang]: page for page in PAGES} for lang in ("da", "en")}
 

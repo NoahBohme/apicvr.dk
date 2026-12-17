@@ -122,7 +122,7 @@ async function cvrLookup(cvr) {
 def _comparison_table(lang):
     if lang == "da":
         return ("table", ["", "apicvr.dk", "cvrapi.dk", "cvr.dev", "System-til-System (ERST)"], [
-            ["Pris", "Gratis", "Gratis op til 50 opslag pr. dag", "Betalt abonnement, 30 dages prøveperiode", "Gratis, men kræver ansøgning og godkendelse"],
+            ["Pris", "Gratis", "Gratis op til 50 opslag pr. dag", "Fra 99 kr./md. ekskl. moms (<a href=\"/priser\">se priser</a>)", "Gratis, men kræver ansøgning og godkendelse"],
             ["Adgang", "Ingen nøgle, ingen konto", "Ingen nøgle; eget User-Agent påkrævet", "API-nøgle (demo uden nøgle)", "Brugernavn og adgangskode fra Erhvervsstyrelsen"],
             ["Grænse", "Fair use, ingen fast dagskvote", "50 opslag pr. IP pr. dag (<code>QUOTA_EXCEEDED</code>)", "Efter abonnement", "Efter Erhvervsstyrelsens vilkår"],
             ["Format", "Fladt, stabilt JSON", "JSON eller XML", "JSON, OpenAPI 3.0", "Rå Elasticsearch-dokumenter med fuld historik"],
@@ -133,7 +133,7 @@ def _comparison_table(lang):
             ["Kildekode", "Open source (MIT)", "Lukket", "Lukket", "–"],
         ])
     return ("table", ["", "apicvr.dk", "cvrapi.dk", "cvr.dev", "System-til-System (ERST)"], [
-        ["Price", "Free", "Free up to 50 lookups per day", "Paid subscription, 30-day trial", "Free, but requires an application and approval"],
+        ["Price", "Free", "Free up to 50 lookups per day", "From DKK 99/month excl. VAT (<a href=\"/en/pricing\">see pricing</a>)", "Free, but requires an application and approval"],
         ["Access", "No key, no account", "No key; custom User-Agent required", "API key (demo without key)", "Username and password from the Danish Business Authority"],
         ["Limit", "Fair use, no fixed daily quota", "50 lookups per IP per day (<code>QUOTA_EXCEEDED</code>)", "Depends on plan", "Per the Business Authority's terms"],
         ["Format", "Flat, stable JSON", "JSON or XML", "JSON, OpenAPI 3.0", "Raw Elasticsearch documents with full history"],

@@ -195,6 +195,8 @@ GUIDES_UPDATED = "2026-10-28"
 
 
 def guide_url(page: dict, lang: str) -> str:
+    if "path" in page:
+        return page["path"][lang]
     prefix = "/guides/" if lang == "da" else "/en/guides/"
     return prefix + page["slug"][lang]
 
@@ -318,6 +320,8 @@ def _render_guide(request: Request, lang: str, slug: str):
     page = GUIDES_BY_SLUG[lang].get(slug)
     if page is None:
         raise HTTPException(status_code=404, detail="Guide not found")
+    if "path" in page and request.url.path != page["path"][lang]:
+        return RedirectResponse(page["path"][lang], status_code=301)
     content = page[lang]
     context = _site_context(request, lang, {"da": guide_url(page, "da"), "en": guide_url(page, "en")})
     context.update(
@@ -327,6 +331,18 @@ def _render_guide(request: Request, lang: str, slug: str):
         related=[GUIDES_BY_ID[rid] for rid in page.get("related", [])],
     )
     return templates.TemplateResponse("/guide.html", context)
+
+
+# --- Pricing ---------------------------------------------------------------
+
+@app.get("/priser", include_in_schema=False)
+async def pricing_da(request: Request):
+    return _render_guide(request, "da", "priser")
+
+
+@app.get("/en/pricing", include_in_schema=False)
+async def pricing_en(request: Request):
+    return _render_guide(request, "en", "pricing")
 
 
 # --- API reference (crawlable counterpart to /docs) ------------------------
